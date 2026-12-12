@@ -1,0 +1,13 @@
+.DS_Store
+/bin/
+
+# Private configuration and local test output
+.env
+.env.*
+!.env.example
+.local/
+*.local.*
+*.pem
+*.key
+*.log
+/test-output/

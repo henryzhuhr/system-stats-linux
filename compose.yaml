@@ -1,0 +1,20 @@
+services:
+  stats:
+    image: ${STATS_IMAGE:?Set STATS_IMAGE to a published image with a version tag}
+    restart: unless-stopped
+    network_mode: host
+    user: "65534:65534"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      STATS_LISTEN: "127.0.0.1:9110"
+      STATS_HOST_ROOT: /host
+    volumes:
+      - type: bind
+        source: /
+        target: /host
+        read_only: true
+        bind:
+          propagation: rslave
