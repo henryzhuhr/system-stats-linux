@@ -10,3 +10,5 @@
 **/*.pem
 **/testdata/
 **/*_test.go
+
+!LICENSE
