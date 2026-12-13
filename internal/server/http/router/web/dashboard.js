@@ -39,6 +39,92 @@ const specs = {
 const keys = Object.keys(specs),
   historyData = {},
   cards = {};
+const themeKey = "system-stats.palette.v1";
+const defaults = {
+  mode: "mix",
+  mono: "#64eed1",
+  ...Object.fromEntries(keys.map((k) => [k, specs[k][3]])),
+  write: "#f38fb7",
+  upload: "#f38fb7",
+  filesystem: "#64eed1",
+};
+const labels = {
+  cpu: "CPU",
+  memory: "内存",
+  disk: "磁盘读取",
+  write: "磁盘写入",
+  network: "网络下载",
+  upload: "网络上传",
+  filesystem: "文件系统",
+};
+function loadTheme() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(themeKey));
+    if (
+      stored &&
+      ["mono", "mix"].includes(stored.mode) &&
+      Object.keys(defaults).every(
+        (k) =>
+          k === "mode" ||
+          (typeof stored[k] === "string" && /^#[a-f0-9]{6}$/i.test(stored[k])),
+      )
+    )
+      return stored;
+  } catch {}
+  return { ...defaults };
+}
+let theme = loadTheme();
+function accent(key) {
+  return theme.mode === "mono" ? theme.mono : theme[key];
+}
+function applyTheme() {
+  document.documentElement.style.setProperty("--green", accent("cpu"));
+  for (const k of keys) cards[k].style.setProperty("--accent", accent(k));
+  render();
+}
+function saveTheme() {
+  applyTheme();
+  try {
+    localStorage.setItem(themeKey, JSON.stringify(theme));
+    $("#saved").textContent = "已保存到此浏览器";
+  } catch {
+    $("#saved").textContent = "仅本次页面有效";
+  }
+}
+function buildPickers() {
+  for (const button of document.querySelectorAll("#modes button")) {
+    button.setAttribute("aria-pressed", button.dataset.mode === theme.mode);
+    button.onclick = () => {
+      theme.mode = button.dataset.mode;
+      buildPickers();
+      saveTheme();
+    };
+  }
+  const root = $("#pickers");
+  root.replaceChildren();
+  for (const [key, label] of Object.entries(
+    theme.mode === "mono" ? { mono: "统一强调色" } : labels,
+  )) {
+    const row = el("label", label, root);
+    row.className = "line";
+    const code = el("code", theme[key].toUpperCase(), row);
+    const input = el("input", "", row);
+    input.type = "color";
+    input.value = theme[key];
+    input.setAttribute("aria-label", label);
+    input.oninput = () => {
+      theme[key] = input.value;
+      code.textContent = input.value.toUpperCase();
+      saveTheme();
+    };
+  }
+}
+$("#reset").onclick = () => {
+  theme = { ...defaults };
+  buildPickers();
+  saveTheme();
+};
+
 let selected = "cpu",
   minutes = 15,
   paused = false,
@@ -78,10 +164,10 @@ function values(k, data) {
   });
 }
 for (const k of keys) {
-  const [label, , , color, , icon] = specs[k];
+  const [label, , , , , icon] = specs[k];
   const card = (cards[k] = el("button", "", $("#cards")));
   card.className = "card";
-  card.style.setProperty("--accent", color);
+
   card.innerHTML =
     '<span class="line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
     icon +
@@ -199,7 +285,7 @@ function render() {
           : cfg[4] + "  ·  " + cfg[6] + " " + speed(b);
   }
   const cfg = specs[selected];
-  $(".grid").style.setProperty("--accent", cfg[3]);
+  $(".grid").style.setProperty("--accent", accent(selected));
   $("#title").textContent = cfg[1];
   $("#detailTitle").textContent = cfg[2];
   details();
@@ -220,7 +306,7 @@ function render() {
     cell.className = "line";
     cell.style.setProperty(
       "--accent",
-      v.usage_percent >= 90 ? "#ff896e" : "#64eed1",
+      v.usage_percent >= 90 ? "#ff896e" : accent("filesystem"),
     );
     bar(cell, v.usage_percent);
     el("span", v.status === "denied" ? "无权限" : pct(v.usage_percent), cell);
@@ -242,7 +328,7 @@ function draw(canvas, k, large = false) {
   c.scale(dpr, dpr);
   const cfg = specs[k],
     fmt = cfg[6] ? speed : pct,
-    colors = [cfg[3], "#f38fb7"],
+    colors = [accent(k), accent(k === "disk" ? "write" : "upload")],
     list = points(k);
   const max = Math.max(1, ...list.flatMap((p) => p.v).filter(valid));
   const top = large && !cfg[6] ? 100 : max * 1.18;
@@ -259,6 +345,7 @@ function draw(canvas, k, large = false) {
   if (large) {
     const legend = $("#legend");
     legend.replaceChildren();
+    legend.classList.toggle("dashed", !!cfg[6] && colors[0] === colors[1]);
     const numbers = list.map((p) => p.v[0]).filter(valid);
     const labels = cfg[6] ? [cfg[4], cfg[6]] : ["当前", "平均", "峰值"];
     const vals = cfg[6]
@@ -271,7 +358,7 @@ function draw(canvas, k, large = false) {
     labels.forEach((label, i) =>
       el("span", label + "  " + fmt(vals?.[i]), legend).style.setProperty(
         "--dot",
-        cfg[6] ? colors[i] : cfg[3],
+        cfg[6] ? colors[i] : colors[0],
       ),
     );
     for (let i = 0; i <= 4; i++) {
@@ -311,6 +398,7 @@ function draw(canvas, k, large = false) {
     let start, prev;
     function finish() {
       if (!prev) return;
+      c.setLineDash(i === 1 && colors[0] === colors[1] ? [5, 4] : []);
       c.strokeStyle = color;
       c.lineWidth = large ? 2.2 : 1.6;
       c.lineJoin = "round";
@@ -345,6 +433,7 @@ function draw(canvas, k, large = false) {
     const p = list.reduce((a, b) =>
       Math.abs(x(a.t) - hover) < Math.abs(x(b.t) - hover) ? a : b,
     );
+    c.setLineDash([]);
     c.strokeStyle = "#8490a4";
     c.beginPath();
     c.moveTo(x(p.t), 8);
@@ -450,5 +539,6 @@ $("#pause").onclick = () => {
   if (paused) status("已暂停");
   else refresh();
 };
-render();
+buildPickers();
+applyTheme();
 refresh();

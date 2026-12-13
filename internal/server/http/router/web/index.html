@@ -24,10 +24,50 @@
         </div>
         <div class="line right">
           <span id="status" role="status">正在连接</span
+          ><button
+            id="palette"
+            popovertarget="theme"
+            aria-label="自定义配色"
+            title="自定义配色"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 2a10 10 0 1 0 0 20c3 0 3-2 2-4s0-4 3-4h2c5 0 4-12-7-12Z"
+              />
+              <g fill="currentColor" stroke="none">
+                <circle cx="7" cy="12" r="1.5" />
+                <circle cx="10" cy="7" r="1.5" />
+                <circle cx="16" cy="8" r="1.5" />
+              </g>
+            </svg>
+            <span>配色</span></button
           ><button id="pause">暂停刷新</button>
         </div>
       </div>
     </header>
+    <section id="theme" popover aria-label="配色设置">
+      <div class="line">
+        <h2>仪表盘配色</h2>
+        <button id="reset">恢复默认</button>
+      </div>
+      <div id="modes">
+        <button data-mode="mono">单色</button
+        ><button data-mode="mix">混色</button>
+      </div>
+      <div id="pickers"></div>
+      <div class="line">
+        <span id="saved">自动保存到此浏览器</span
+        ><button popovertarget="theme" popovertargetaction="hide">完成</button>
+      </div>
+    </section>
     <main class="wrap">
       <section class="line intro">
         <div>
