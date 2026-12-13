@@ -76,6 +76,30 @@ button:focus-visible {
   font-size: 13px;
   gap: 20px;
 }
+.refresh {
+  display: flex;
+}
+#refresh {
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  border-radius: 8px 0 0 8px;
+}
+#refresh:disabled {
+  color: var(--green);
+  cursor: wait;
+}
+#interval {
+  color-scheme: dark;
+  background: #171c23;
+  color: inherit;
+  font: inherit;
+  padding: 0 4px;
+  border: 1px solid var(--edge);
+  border-left: none;
+  border-radius: 0 8px 8px 0;
+  cursor: pointer;
+}
 #status {
   color: #ffc483;
 }

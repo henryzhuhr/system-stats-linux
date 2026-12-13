@@ -163,7 +163,6 @@ const query = new URLSearchParams(location.search);
 let minutes = [5, 15, 60].includes(Number(query.get("minutes")))
     ? Number(query.get("minutes"))
     : 15,
-  paused = false,
   s = {},
   timer,
   busy = false,
@@ -883,8 +882,22 @@ function status(text, live = false) {
     $("#stamp").textContent = text + " · " + $("#updated").textContent;
   $("#status").classList.toggle("live", live);
 }
+const interval = $("#interval");
+const refreshButton = $("#refresh");
+const refreshKey = "stats.refreshSeconds";
+try {
+  const saved = localStorage.getItem(refreshKey);
+  if (Array.from(interval.options).some((option) => option.value === saved))
+    interval.value = saved;
+} catch {
+  // Storage may be disabled.
+}
+
 async function refresh() {
-  if (busy || paused) return;
+  if (busy) return;
+  clearTimeout(timer);
+  const started = performance.now();
+  refreshButton.disabled = true;
   busy = true;
   try {
     const next = await get("stats");
@@ -898,46 +911,59 @@ async function refresh() {
         }
         const at = Date.parse(module.sampled_at),
           prev = list.at(-1)?.t;
-        if (!prev || at - prev > next.interval_seconds * 2000 || at < prev) {
+        const reset = !prev || at < prev || at - prev >= 3600000;
+        if (reset || at - prev > next.interval_seconds * 1500) {
           const rows = await get(
             "history?module=" +
               k +
               "&from=" +
-              new Date(at - 3600000).toISOString(),
+              new Date(reset ? at - 3600000 : prev).toISOString(),
           );
-          historyData[k] = rows
-            .filter((p) => Date.parse(p.sampled_at) < at)
+          const missing = rows
+            .filter((p) => {
+              const t = Date.parse(p.sampled_at);
+              return t < at && (reset || t > prev);
+            })
             .map((p) => point(k, Date.parse(p.sampled_at), p.data));
+          historyData[k] = reset ? missing : list.concat(missing);
         }
         if (prev !== at) historyData[k].push(point(k, at, next[k]));
         historyData[k] = historyData[k].filter((p) => p.t >= at - 3600000);
       }),
     );
-    if (!paused) {
-      s = next;
-      render();
-      if (s.stale) status("数据过期");
-      else if (Object.values(s.modules).some((m) => m.status !== "ok"))
-        status("部分异常");
-      else status("实时监控", true);
-    }
+    s = next;
+    render();
+    if (s.stale) status("数据过期");
+    else if (Object.values(s.modules).some((m) => m.status !== "ok"))
+      status("部分异常");
+    else showRefreshStatus();
   } catch {
-    if (!paused) status("连接中断");
+    status("连接中断");
   } finally {
     busy = false;
-    if (!paused)
+    refreshButton.disabled = false;
+    const period = Number(interval.value) * 1000;
+    if (period)
       timer = setTimeout(
         refresh,
-        Math.min(30000, (s.interval_seconds || 5) * 1000),
+        Math.max(0, period - (performance.now() - started)),
       );
   }
 }
-$("#pause").onclick = () => {
-  paused = !paused;
+function showRefreshStatus() {
+  if (interval.value === "0") status("已暂停");
+  else status("实时监控", true);
+}
+refreshButton.onclick = refresh;
+interval.onchange = () => {
+  try {
+    localStorage.setItem(refreshKey, interval.value);
+  } catch {
+    // Keep the selection for this page.
+  }
   clearTimeout(timer);
-  $("#pause").textContent = paused ? "继续刷新" : "暂停刷新";
-  if (paused) status("已暂停");
-  else refresh();
+  if (interval.value !== "0") refresh();
+  else if ($("#status").classList.contains("live")) showRefreshStatus();
 };
 buildPickers();
 applyTheme();

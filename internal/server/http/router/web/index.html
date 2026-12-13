@@ -48,8 +48,39 @@
                 <circle cx="16" cy="8" r="1.5" />
               </g>
             </svg>
-            <span>配色</span></button
-          ><button id="pause">暂停刷新</button>
+            <span>配色</span>
+          </button>
+          <div class="refresh">
+            <button id="refresh" title="立即刷新" aria-label="立即刷新">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M21 4v6h-6M21 10a9 9 0 1 0 0 4" />
+              </svg>
+            </button>
+            <select
+              id="interval"
+              title="自动刷新间隔"
+              aria-label="自动刷新间隔"
+            >
+              <option value="0">关闭</option>
+              <option value="1">1s</option>
+              <option value="2">2s</option>
+              <option value="5" selected>5s</option>
+              <option value="10">10s</option>
+              <option value="30">30s</option>
+              <option value="60">1m</option>
+              <option value="300">5m</option>
+            </select>
+          </div>
         </div>
       </div>
     </header>
