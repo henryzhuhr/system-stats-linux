@@ -47,3 +47,21 @@ func TestMonitor(t *testing.T) {
 	check("/healthz", 503, "error")
 	check("/api/v1/stats", 200, `"memory":null`)
 }
+
+func TestDashboard(t *testing.T) {
+	h := New(nil)
+	for path, content := range map[string]string{"/": "text/html", "/dashboard.css": "text/css", "/dashboard.js": "javascript"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Type"), content) || w.Body.Len() == 0 || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+			t.Errorf("invalid asset %s: %d", path, w.Code)
+		}
+	}
+	for _, path := range []string{"/api/v1/unknown", "/web/index.html", "/api.go"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != 404 {
+			t.Errorf("unexpected route %s", path)
+		}
+	}
+}

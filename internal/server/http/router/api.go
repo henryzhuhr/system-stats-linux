@@ -1,6 +1,7 @@
 package router
 
 import (
+	"embed"
 	"encoding/json"
 	"net/http"
 	"system-stats-linux/internal/service"
@@ -12,8 +13,18 @@ type Reader interface {
 	Latest() (service.Snapshot, bool)
 }
 
+//go:embed web/*
+var dashboard embed.FS
+
 func New(reader Reader) http.Handler {
 	mux := http.NewServeMux()
+	for route, file := range map[string]string{"/{$}": "index.html", "/dashboard.css": "dashboard.css", "/dashboard.js": "dashboard.js"} {
+		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+			w.Header().Set("Cache-Control", "no-cache")
+			http.ServeFileFS(w, r, dashboard, "web/"+file)
+		})
+	}
 	mux.HandleFunc("GET /api/v1/stats", func(w http.ResponseWriter, r *http.Request) {
 		s, ok := reader.Latest()
 		if !ok {

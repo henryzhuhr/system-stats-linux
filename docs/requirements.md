@@ -6,7 +6,7 @@
 
 在 Linux 宿主机上运行一个 Go 常驻服务。用户通过已有 SSH 隧道查看主机当前状态和最近一小时的变化，判断远程操作变慢是否伴随 CPU 饱和、内存紧张、磁盘 I/O 等待或网络异常。断开 SSH 后服务继续采样。
 
-参考 [Stats 的监控模块](https://github.com/exelban/stats#features)，首版只支持 Linux 单机、只读查询。交付物为 Docker 镜像、compose.yaml、配置示例和部署说明。首版不包含图形界面、远程控制、告警推送、跨主机汇总或持久化存储。以下默认值为设计建议，目标机硬件支持情况待实测。
+参考 [Stats 的监控模块](https://github.com/exelban/stats#features)，首版只支持 Linux 单机、只读查询。交付物为 Docker 镜像、compose.yaml、配置示例和部署说明。首版包含内嵌只读 Web 仪表盘，不包含远程控制、资源阈值告警、跨主机汇总或持久化存储。以下默认值为设计建议，目标机硬件支持情况待实测。
 
 ## 2. 指标范围
 
@@ -36,7 +36,7 @@ P0 为首版必需能力。P1 按硬件和驱动支持情况扩展。所有百�
 
 默认每 5 秒采样，保留最近 1 小时的 720 个快照，按时间淘汰并限制数量。重启清空历史。采样间隔、保留时长、监听端口、模块开关和设备过滤规则可配置。启动时校验配置，非法值报错退出。
 
-HTTP 只提供 GET，统一返回 JSON。时间使用 UTC RFC 3339。请求读取缓存，不触发额外采样。
+仪表盘通过 GET / 提供，静态资源随 Go 程序嵌入。数据接口只提供 GET，统一返回 JSON。时间使用 UTC RFC 3339。请求读取缓存，不触发额外采样。
 
 | 路径 | 行为 |
 | --- | --- |
@@ -96,4 +96,4 @@ curl http://127.0.0.1:19110/api/v1/stats
 
 ### 技术参考
 
-参考 [EndPoll 的 Go 服务入口](https://github.com/exelban/endpoll/blob/master/main.go) 和 [部署示例](https://github.com/exelban/endpoll#installation)，将采样调度、历史存储和 HTTP 查询分开，便于独立测试。首版仍使用内存环形缓冲区。若后续需要跨重启保留历史，再评估 BoltDB、SQLite 和按时间聚合的存储成本。配置热更新和内嵌 Web 页面留待后续评估。
+参考 [EndPoll 的 Go 服务入口](https://github.com/exelban/endpoll/blob/master/main.go) 和 [部署示例](https://github.com/exelban/endpoll#installation)，将采样调度、历史存储和 HTTP 查询分开，便于独立测试。首版仍使用内存环形缓冲区。若后续需要跨重启保留历史，再评估 BoltDB、SQLite 和按时间聚合的存储成本。配置热更新留待后续评估。

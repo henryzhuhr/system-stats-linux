@@ -1,0 +1,454 @@
+"use strict";
+const $ = (s) => document.querySelector(s);
+const specs = {
+  cpu: [
+    "CPU",
+    "CPU 使用率",
+    "逻辑核心",
+    "#64eed1",
+    "使用率",
+    "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3",
+  ],
+  memory: [
+    "内存",
+    "内存使用率",
+    "内存分配",
+    "#ad97ff",
+    "使用率",
+    "M2 6h20v11H2z M6 10v3m4-3v3m4-3v3m4-3v3M6 17v2m4-2v2m4-2v2m4-2v2",
+  ],
+  disk: [
+    "磁盘 I/O",
+    "磁盘吞吐量",
+    "块设备",
+    "#ffb46b",
+    "读取",
+    "M2 13l3-9h14l3 9v6H2z M2 13h20M6 16h1m3 0h1",
+    "写入",
+  ],
+  network: [
+    "网络",
+    "网络吞吐量",
+    "网络接口",
+    "#69adff",
+    "下载",
+    "M7 3v17m-5-5 5 5 5-5M17 21V4m-5 5 5-5 5 5",
+    "上传",
+  ],
+};
+const keys = Object.keys(specs),
+  historyData = {},
+  cards = {};
+let selected = "cpu",
+  minutes = 15,
+  paused = false,
+  s = {},
+  timer,
+  busy = false,
+  hover = null;
+const valid = Number.isFinite;
+const pct = (v) => (valid(v) ? v.toFixed(1) + "%" : "—");
+function bytes(v, rate = false) {
+  if (!valid(v)) return "—";
+  const i = Math.min(5, Math.max(0, Math.floor(Math.log2(v || 1) / 10)));
+  return (
+    (v / 1024 ** i).toFixed(i ? 1 : 0) +
+    " " +
+    ["B", "KiB", "MiB", "GiB", "TiB", "PiB"][i] +
+    (rate ? "/s" : "")
+  );
+}
+const speed = (v) => bytes(v, true);
+const clock = (t) => new Date(t).toTimeString().slice(0, 8);
+function el(tag, text, parent) {
+  const e = document.createElement(tag);
+  e.textContent = text;
+  parent.append(e);
+  return e;
+}
+function values(k, data) {
+  if (k === "cpu") return [data?.cpu?.usage_percent];
+  if (k === "memory") return [data?.usage_percent];
+  const fields = k === "disk" ? ["read", "write"] : ["rx", "tx"];
+  return fields.map((f) => {
+    const list = Object.values(data || {})
+      .map((v) => v[f + "_bytes_per_second"])
+      .filter(valid);
+    return list.length ? list.reduce((a, b) => a + b) : null;
+  });
+}
+for (const k of keys) {
+  const [label, , , color, , icon] = specs[k];
+  const card = (cards[k] = el("button", "", $("#cards")));
+  card.className = "card";
+  card.style.setProperty("--accent", color);
+  card.innerHTML =
+    '<span class="line"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    icon +
+    '"/></svg>' +
+    label +
+    '</span><strong>—</strong><em></em><span class="sub">等待采样</span><canvas></canvas>';
+  historyData[k] = [];
+  card.onclick = () => {
+    selected = k;
+    hover = null;
+    render();
+  };
+}
+function bar(parent, v) {
+  const b = el("i", "", parent);
+  b.style.setProperty(
+    "--width",
+    (valid(v) ? Math.min(100, Math.max(0, v)) : 0) + "%",
+  );
+}
+function details() {
+  const rows = $("#rows");
+  rows.replaceChildren();
+  const data = s[selected] || {};
+  function row(label, value, percent) {
+    const r = el("div", "", rows);
+    r.className = "row";
+    el("span", label, r);
+    if (valid(percent)) bar(r, percent);
+    else el("span", "", r);
+    el("b", value, r);
+  }
+  if (selected === "cpu") {
+    Object.keys(data)
+      .filter((n) => /^cpu\d+$/.test(n))
+      .sort((a, b) => a.slice(3) - b.slice(3))
+      .forEach((n) =>
+        row(
+          "CPU " + n.slice(3),
+          pct(data[n].usage_percent),
+          data[n].usage_percent,
+        ),
+      );
+  } else if (selected === "memory" && s.memory) {
+    for (const [label, field] of [
+      ["总容量", "total"],
+      ["已使用", "used"],
+      ["可用", "available"],
+      ["缓存", "cached"],
+      ["交换空间", "swap_total"],
+      ["交换已用", "swap_used"],
+    ])
+      row(label, bytes(data[field + "_bytes"]));
+  } else if (selected === "disk" || selected === "network") {
+    for (const [name, v] of Object.entries(data)) {
+      const [a, b] = values(selected, { device: v });
+      row(
+        name,
+        selected === "disk" ? "忙碌 " + pct(v.busy_percent) : v.state,
+        v.busy_percent,
+      );
+      row(
+        specs[selected][4] + " / " + specs[selected][6],
+        speed(a) + " / " + speed(b),
+      );
+    }
+  }
+  $("#count").textContent =
+    selected === "cpu" ? rows.children.length + " 核" : "";
+  if (!rows.children.length) el("p", "暂无可用数据", rows);
+}
+function render() {
+  const h = s.host;
+  $("#name").textContent = h?.hostname || "主机概览";
+  $("#info").textContent = h
+    ? [
+        h.distribution,
+        h.kernel,
+        h.architecture,
+        h.logical_cpus + " 逻辑核",
+      ].join("   ·   ")
+    : "暂无主机信息";
+  $("#updated").textContent = s.sampled_at
+    ? "更新于 " + clock(s.sampled_at)
+    : "";
+  $("#uptime").textContent = h
+    ? "已运行 " +
+      Math.floor(h.uptime_seconds / 86400) +
+      " 天 " +
+      Math.floor((h.uptime_seconds / 3600) % 24) +
+      " 小时"
+    : "";
+  $("#rate").textContent = s.interval_seconds
+    ? "每 " + s.interval_seconds + " 秒采样"
+    : "";
+  for (const k of keys) {
+    const card = cards[k],
+      cfg = specs[k],
+      [a, b] = values(k, s[k]);
+    card.setAttribute("aria-pressed", k === selected);
+    const [number, unit] = (
+      cfg[6] ? speed(a) : pct(a).replace("%", " %")
+    ).split(" ");
+    card.querySelector("strong").textContent = number;
+    card.querySelector("em").textContent = unit || "";
+    card.querySelector(".sub").textContent = !s[k]
+      ? s.modules?.[k]
+        ? "采集异常"
+        : "未启用"
+      : k === "cpu"
+        ? "平均负载  " +
+          (h?.load_average?.map((x) => x.toFixed(2)).join("   ") || "—")
+        : k === "memory"
+          ? bytes(s.memory.used_bytes) + " / " + bytes(s.memory.total_bytes)
+          : cfg[4] + "  ·  " + cfg[6] + " " + speed(b);
+  }
+  const cfg = specs[selected];
+  $(".grid").style.setProperty("--accent", cfg[3]);
+  $("#title").textContent = cfg[1];
+  $("#detailTitle").textContent = cfg[2];
+  details();
+  const body = $("tbody");
+  body.replaceChildren();
+  const mounts = Object.entries(s.filesystem || {});
+  $("#mounts").textContent = mounts.length + " 个挂载点";
+  for (const [path, v] of mounts) {
+    const tr = el("tr", "", body);
+    for (const t of [
+      path,
+      v.type,
+      bytes(v.used_bytes) + " / " + bytes(v.total_bytes),
+      bytes(v.available_bytes),
+    ])
+      el("td", t, tr);
+    const cell = el("div", "", el("td", "", tr));
+    cell.className = "line";
+    cell.style.setProperty(
+      "--accent",
+      v.usage_percent >= 90 ? "#ff896e" : "#64eed1",
+    );
+    bar(cell, v.usage_percent);
+    el("span", v.status === "denied" ? "无权限" : pct(v.usage_percent), cell);
+  }
+  drawAll();
+}
+function points(k) {
+  const list = historyData[k],
+    end = list.at(-1)?.t || 0;
+  return list.filter((p) => p.t >= end - minutes * 60000);
+}
+function draw(canvas, k, large = false) {
+  const w = canvas.clientWidth,
+    h = canvas.clientHeight,
+    dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const c = canvas.getContext("2d");
+  c.scale(dpr, dpr);
+  const cfg = specs[k],
+    fmt = cfg[6] ? speed : pct,
+    colors = [cfg[3], "#f38fb7"],
+    list = points(k);
+  const max = Math.max(1, ...list.flatMap((p) => p.v).filter(valid));
+  const top = large && !cfg[6] ? 100 : max * 1.18;
+  const left = large ? (cfg[6] ? 82 : 44) : 0,
+    right = w - (large ? 9 : 0),
+    base = h - (large ? 26 : 0);
+  const first = list[0]?.t,
+    last = list.at(-1)?.t,
+    span = last - first || 1;
+  const x = (t) => left + ((right - left) * (t - first)) / span,
+    y = (v) => base - (v / top) * (base - 9);
+  c.font = "11px system-ui";
+  c.fillStyle = "#929db0";
+  if (large) {
+    const legend = $("#legend");
+    legend.replaceChildren();
+    const numbers = list.map((p) => p.v[0]).filter(valid);
+    const labels = cfg[6] ? [cfg[4], cfg[6]] : ["当前", "平均", "峰值"];
+    const vals = cfg[6]
+      ? list.at(-1)?.v
+      : [
+          list.at(-1)?.v[0],
+          numbers.reduce((a, b) => a + b, 0) / numbers.length,
+          Math.max(...numbers),
+        ];
+    labels.forEach((label, i) =>
+      el("span", label + "  " + fmt(vals?.[i]), legend).style.setProperty(
+        "--dot",
+        cfg[6] ? colors[i] : cfg[3],
+      ),
+    );
+    for (let i = 0; i <= 4; i++) {
+      const v = (top * i) / 4;
+      c.fillText(cfg[6] ? speed(v) : Math.round(v) + "%", 0, y(v) + 4);
+      c.strokeStyle = "#2b313c";
+      c.setLineDash([3, 4]);
+      c.beginPath();
+      c.moveTo(left, y(v));
+      c.lineTo(right, y(v));
+      c.stroke();
+    }
+    c.setLineDash([]);
+    if (list.length > 1) {
+      const ticks = w < 430 ? 2 : 4;
+      for (let i = 0; i <= ticks; i++) {
+        const t = first + (span * i) / ticks;
+        c.textAlign = i === 0 ? "left" : i === ticks ? "right" : "center";
+        c.fillText(clock(t), x(t), h - 4);
+      }
+    }
+    $("output").hidden = true;
+    if (list.length < 2 || !list.some((p) => p.v.some(valid))) {
+      c.textAlign = "center";
+      c.fillText(
+        !s[k] ? "该模块暂无数据" : "等待有效采样…",
+        (left + right) / 2,
+        base / 2 + 20,
+      );
+    }
+  }
+  for (let i = 0; i < (cfg[6] ? 2 : 1); i++) {
+    const color = colors[i],
+      grad = c.createLinearGradient(0, 0, 0, base);
+    grad.addColorStop(0, color + "55");
+    grad.addColorStop(1, color + "03");
+    let start, prev;
+    function finish() {
+      if (!prev) return;
+      c.strokeStyle = color;
+      c.lineWidth = large ? 2.2 : 1.6;
+      c.lineJoin = "round";
+      c.stroke();
+      c.lineTo(x(prev.t), base);
+      c.lineTo(x(start.t), base);
+      c.closePath();
+      c.fillStyle = grad;
+      c.fill();
+      c.beginPath();
+      c.arc(x(prev.t), y(prev.v[i]), large ? 3 : 1.8, 0, Math.PI * 2);
+      c.fillStyle = color;
+      c.fill();
+      prev = null;
+    }
+    for (const p of list) {
+      if (prev && p.t - prev.t > s.interval_seconds * 2000) finish();
+      if (!valid(p.v[i])) {
+        finish();
+        continue;
+      }
+      if (!prev) {
+        start = p;
+        c.beginPath();
+        c.moveTo(x(p.t), y(p.v[i]));
+      } else c.lineTo(x(p.t), y(p.v[i]));
+      prev = p;
+    }
+    finish();
+  }
+  if (large && hover !== null && list.length) {
+    const p = list.reduce((a, b) =>
+      Math.abs(x(a.t) - hover) < Math.abs(x(b.t) - hover) ? a : b,
+    );
+    c.strokeStyle = "#8490a4";
+    c.beginPath();
+    c.moveTo(x(p.t), 8);
+    c.lineTo(x(p.t), base);
+    c.stroke();
+    const tip = $("output");
+    tip.hidden = false;
+    tip.textContent = [
+      clock(p.t),
+      ...p.v.map((v, i) => cfg[i ? 6 : 4] + "  " + fmt(v)),
+    ].join("\n");
+    tip.style.left =
+      Math.max(0, Math.min(x(p.t) + 8, w - tip.offsetWidth)) + "px";
+  }
+}
+function drawAll() {
+  for (const k of keys) draw(cards[k].querySelector("canvas"), k);
+  draw($("#chart"), selected, true);
+}
+$("#chart").onpointermove = (e) => {
+  hover = e.offsetX;
+  draw(e.target, selected, true);
+};
+$("#chart").onpointerleave = () => {
+  hover = null;
+  draw($("#chart"), selected, true);
+};
+window.addEventListener("resize", drawAll);
+for (const btn of document.querySelectorAll("#ranges button"))
+  btn.onclick = () => {
+    minutes = Number(btn.dataset.min);
+    for (const b of btn.parentNode.children)
+      b.setAttribute("aria-pressed", b === btn);
+    drawAll();
+  };
+async function get(path) {
+  const r = await fetch("/api/v1/" + path, {
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!r.ok) throw Error();
+  return r.json();
+}
+function status(text, live = false) {
+  $("#status").textContent = text;
+  $("#status").classList.toggle("live", live);
+}
+async function refresh() {
+  if (busy || paused) return;
+  busy = true;
+  try {
+    const next = await get("stats");
+    await Promise.all(
+      keys.map(async (k) => {
+        const module = next.modules[k],
+          list = historyData[k];
+        if (!module) {
+          historyData[k] = [];
+          return;
+        }
+        const at = Date.parse(module.sampled_at),
+          prev = list.at(-1)?.t;
+        if (!prev || at - prev > next.interval_seconds * 2000 || at < prev) {
+          const rows = await get(
+            "history?module=" +
+              k +
+              "&from=" +
+              new Date(at - 3600000).toISOString(),
+          );
+          historyData[k] = rows
+            .filter((p) => Date.parse(p.sampled_at) < at)
+            .map((p) => ({
+              t: Date.parse(p.sampled_at),
+              v: values(k, p.data),
+            }));
+        }
+        if (prev !== at) historyData[k].push({ t: at, v: values(k, next[k]) });
+        historyData[k] = historyData[k].filter((p) => p.t >= at - 3600000);
+      }),
+    );
+    if (!paused) {
+      s = next;
+      render();
+      if (s.stale) status("数据过期");
+      else if (Object.values(s.modules).some((m) => m.status !== "ok"))
+        status("部分异常");
+      else status("实时监控", true);
+    }
+  } catch {
+    if (!paused) status("连接中断");
+  } finally {
+    busy = false;
+    if (!paused)
+      timer = setTimeout(
+        refresh,
+        Math.min(30000, (s.interval_seconds || 5) * 1000),
+      );
+  }
+}
+$("#pause").onclick = () => {
+  paused = !paused;
+  clearTimeout(timer);
+  $("#pause").textContent = paused ? "继续刷新" : "暂停刷新";
+  if (paused) status("已暂停");
+  else refresh();
+};
+render();
+refresh();

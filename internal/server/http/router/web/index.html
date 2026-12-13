@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>System Stats · 主机监控</title>
+    <link rel="stylesheet" href="/dashboard.css" />
+    <script defer src="/dashboard.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap line">
+        <div class="brand">
+          <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+            <rect width="34" height="34" rx="10" fill="#64eed1" />
+            <path
+              d="M6 18h5l4-10 5 18 3-10h5"
+              stroke="#071817"
+              stroke-width="2.6"
+              stroke-linejoin="round"
+              stroke-linecap="round"
+            /></svg
+          >System Stats <small>LINUX</small>
+        </div>
+        <div class="line right">
+          <span id="status" role="status">正在连接</span
+          ><button id="pause">暂停刷新</button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="line intro">
+        <div>
+          <h1 id="name">主机概览</h1>
+          <div id="info">正在读取系统信息…</div>
+        </div>
+        <div class="time">
+          <span id="updated"></span>
+          <div id="uptime"></div>
+        </div>
+      </section>
+      <div id="cards" aria-label="选择监控指标"></div>
+      <div class="grid">
+        <section class="panel trend">
+          <div class="line">
+            <h2 id="title">CPU 使用率</h2>
+            <div id="ranges">
+              <button data-min="5">5 分钟</button
+              ><button data-min="15" aria-pressed="true">15 分钟</button
+              ><button data-min="60">1 小时</button>
+            </div>
+          </div>
+          <div id="legend"></div>
+          <div class="plot">
+            <canvas id="chart" aria-label="历史趋势"></canvas
+            ><output hidden></output>
+          </div>
+        </section>
+        <section class="panel details">
+          <div class="line">
+            <h2 id="detailTitle">逻辑核心</h2>
+            <span id="count"></span>
+          </div>
+          <div id="rows"></div>
+        </section>
+      </div>
+      <section class="panel fs">
+        <div class="line">
+          <h2>文件系统</h2>
+          <span id="mounts"></span>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>挂载点</th>
+                <th>类型</th>
+                <th>已用 / 总容量</th>
+                <th>可用空间</th>
+                <th>使用率</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+      <footer>System Stats <span id="rate"></span></footer>
+    </main>
+  </body>
+</html>
