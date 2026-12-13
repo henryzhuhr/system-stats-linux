@@ -44,6 +44,7 @@ func New(root string, interval, retention time.Duration, modules, exclude []stri
 		skip[name] = true
 	}
 	all := map[string]collector{
+		"sensors": func() (any, error) { return sensors(root) },
 		"memory": func() (any, error) {
 			s, e := read("proc/meminfo")
 			if e != nil {
