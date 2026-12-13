@@ -155,8 +155,14 @@ $("#reset").onclick = () => {
   saveTheme();
 };
 
-let selected = "cpu",
-  minutes = 15,
+const page = location.pathname.split("/")[2] || "";
+const metricPage = keys.includes(page);
+const tools = { bluetooth: "蓝牙", clock: "时钟", remote: "远程" };
+const selected = metricPage ? page : "cpu";
+const query = new URLSearchParams(location.search);
+let minutes = [5, 15, 60].includes(Number(query.get("minutes")))
+    ? Number(query.get("minutes"))
+    : 15,
   paused = false,
   s = {},
   timer,
@@ -249,9 +255,8 @@ function hardwareRows(k, parent) {
         b,
       );
       b.onclick = () => {
-        inspecting = id;
-        render();
-        inspector.scrollTop = 0;
+        chooseDevice(id);
+        $("#pages").scrollIntoView();
         device.focus({ preventScroll: true });
       };
     }
@@ -265,7 +270,7 @@ function utilities() {
   $("#remote").textContent = $("#status").textContent;
   $("#localTime").textContent = clock(Date.now());
   const body = $("#utilityRows");
-  if (!$("#utility").open) return;
+  if ($("#utility").hidden) return;
   body.replaceChildren();
   function line(a, b) {
     const r = el("div", "", body);
@@ -273,11 +278,11 @@ function utilities() {
     el("span", a, r);
     el("b", b, r);
   }
-  const key = $("#utility").dataset.key;
-  if (key === "bt") {
+  const key = page;
+  if (key === "bluetooth") {
     if (!adapters.length) line("蓝牙适配器", "未提供");
     for (const [name, v] of adapters) line(name, v.state || "已检测");
-  } else if (key === "localTime") {
+  } else if (key === "clock") {
     line("浏览器本地时间", clock(Date.now()));
     line("UTC", new Date().toISOString().slice(11, 19));
     line("最近采样 · UTC", s.sampled_at?.slice(11, 19) || "—");
@@ -289,20 +294,10 @@ function utilities() {
       line(specs[name]?.[0] || name, v.status);
   }
 }
-for (const btn of document.querySelectorAll("#tools button"))
-  btn.onclick = () => {
-    const dlg = $("#utility");
-    dlg.dataset.key = btn.querySelector("span").id;
-    $("#utilityTitle").textContent = btn.firstChild.textContent.trim();
-    dlg.showModal();
-    utilities();
-  };
 setInterval(() => {
   $("#localTime").textContent = clock(Date.now());
-  if ($("#utility").open && $("#utility").dataset.key === "localTime")
-    utilities();
+  if (page === "clock") utilities();
 }, 1000);
-
 function values(k, data) {
   if (hardware(k)) {
     const v = data?.[primary(k, data)];
@@ -320,7 +315,7 @@ function values(k, data) {
 }
 for (const k of keys) {
   const [label, , , , , icon] = specs[k];
-  const card = (cards[k] = el("button", "", $("#cards")));
+  const card = (cards[k] = el("a", "", $("#cards")));
   card.className = "card";
 
   card.innerHTML =
@@ -330,46 +325,62 @@ for (const k of keys) {
     label +
     '</span><strong>—</strong><em></em><span class="sub">等待采样</span><canvas></canvas>';
   historyData[k] = [];
-  card.setAttribute("aria-haspopup", "dialog");
+  card.href = "/stats/" + k + "/";
   card.title = "查看" + label + "详情";
-  card.onclick = () => openDetail(k);
 }
 const inspector = $("#inspector"),
   device = $("#device"),
   trend = $(".trend");
-let inspecting = "";
-function openDetail(key, name = "") {
-  selected = key;
-  inspecting = name;
+let inspecting = metricPage ? query.get("device") || "" : "";
+const historyKeys = page ? (metricPage ? [selected] : []) : keys;
+function syncURL() {
+  const params = new URLSearchParams();
+  if (inspecting) params.set("device", inspecting);
+  if (minutes !== 15) params.set("minutes", String(minutes));
+  history.replaceState(
+    null,
+    "",
+    location.pathname + (params.size ? "?" + params : ""),
+  );
+}
+function chooseDevice(id) {
+  inspecting = id;
   hover = null;
-  $("#focusChart").append(trend);
-  inspector.showModal();
-  inspector.scrollTop = 0;
+  syncURL();
   render();
 }
-$("#dismiss").onclick = () => inspector.close();
-inspector.onclick = (e) => {
-  if (e.target !== inspector) return;
-  const b = inspector.getBoundingClientRect();
-  if (
-    e.clientX < b.left ||
-    e.clientX > b.right ||
-    e.clientY < b.top ||
-    e.clientY > b.bottom
-  )
-    inspector.close();
-};
-inspector.onclose = () => {
-  inspecting = "";
-  hover = null;
-  $(".grid").prepend(trend);
-  render();
-  cards[selected].focus({ preventScroll: true });
-};
-device.onchange = () => {
-  inspecting = device.value;
-  render();
-};
+device.onchange = () => chooseDevice(device.value);
+for (const btn of document.querySelectorAll("#ranges button"))
+  btn.setAttribute("aria-pressed", Number(btn.dataset.min) === minutes);
+if (page) {
+  for (const selector of ["#cards", "#tools", ".grid"])
+    $(selector).hidden = true;
+  $(".fs").hidden = page !== "disk";
+  const nav = $("#pages");
+  nav.hidden = false;
+  for (const key of ["", ...keys, ...Object.keys(tools)]) {
+    const a = el("a", key ? specs[key]?.[0] || tools[key] : "← 总览", nav);
+    a.href = key ? "/stats/" + key + "/" : "/stats/";
+    if (key === page) {
+      a.setAttribute("aria-current", "page");
+      document.title = a.textContent + " · System Stats";
+      nav.style.setProperty(
+        "--accent",
+        metricPage ? accent(key) : "var(--green)",
+      );
+      nav.scrollLeft =
+        a.offsetLeft - nav.offsetLeft - nav.clientWidth / 2 + a.offsetWidth / 2;
+    }
+  }
+  if (metricPage) {
+    inspector.hidden = false;
+    $("#inspectTitle").textContent = specs[selected][0] + " 详情";
+    $("#focusChart").append(trend);
+  } else {
+    $("#utility").hidden = false;
+    $("#utilityTitle").textContent = tools[page];
+  }
+}
 function point(k, t, data) {
   const byDevice = Object.create(null);
   if (k !== "memory")
@@ -381,7 +392,7 @@ function point(k, t, data) {
   return { t, v: values(k, data), byDevice };
 }
 function renderInspector() {
-  if (!inspector.open) return;
+  if (!metricPage || !s.sampled_at) return;
   const k = selected,
     data = s[k],
     isCPU = k === "cpu",
@@ -479,9 +490,8 @@ function renderInspector() {
       bar(btn, data[name].usage_percent);
       el("b", pct(data[name].usage_percent), btn);
       btn.onclick = () => {
-        inspecting = inspecting === name ? "" : name;
-        render();
-        inspector.scrollTop = 0;
+        chooseDevice(inspecting === name ? "" : name);
+        $("#pages").scrollIntoView();
         device.focus({ preventScroll: true });
       };
     }
@@ -552,15 +562,7 @@ function details() {
     else el("span", "", r);
     el("b", value, r);
   }
-  if (hardware(selected)) {
-    for (const [id, v] of channels(selected, data)) {
-      const btn = el("button", "", rows);
-      btn.className = "line sensorLine";
-      el("span", caption(selected, id, v), btn);
-      el("b", unitValue(v.value ?? v.percent, v.unit), btn);
-      btn.onclick = () => openDetail(selected, id);
-    }
-  } else if (selected === "cpu") {
+  if (selected === "cpu") {
     Object.keys(data)
       .filter((n) => /^cpu\d+$/.test(n))
       .sort((a, b) => a.slice(3) - b.slice(3))
@@ -627,7 +629,7 @@ function render() {
     const card = cards[k],
       cfg = specs[k],
       [a, b] = values(k, s[k]);
-    card.setAttribute("aria-pressed", k === selected);
+    card.classList.toggle("featured", k === selected);
     if (hardware(k)) {
       const id = primary(k, s[k]),
         v = s[k]?.[id];
@@ -663,8 +665,9 @@ function render() {
   $(".grid").style.setProperty("--accent", accent(selected));
   $("#title").textContent = cfg[1];
   $("#detailTitle").textContent = cfg[2];
-  details();
+  if (!page) details();
   renderInspector();
+  if (metricPage) $("#pages").style.setProperty("--accent", accent(selected));
   const body = $("tbody");
   body.replaceChildren();
   const mounts = Object.entries(s.filesystem || {});
@@ -845,7 +848,8 @@ function draw(canvas, k, large = false) {
   }
 }
 function drawAll() {
-  for (const k of keys) draw(cards[k].querySelector("canvas"), k);
+  if (page && !metricPage) return;
+  if (!page) for (const k of keys) draw(cards[k].querySelector("canvas"), k);
   draw($("#chart"), selected, true);
 }
 $("#chart").onpointermove = (e) => {
@@ -860,6 +864,7 @@ window.addEventListener("resize", drawAll);
 for (const btn of document.querySelectorAll("#ranges button"))
   btn.onclick = () => {
     minutes = Number(btn.dataset.min);
+    syncURL();
     for (const b of btn.parentNode.children)
       b.setAttribute("aria-pressed", b === btn);
     drawAll();
@@ -874,7 +879,7 @@ async function get(path) {
 function status(text, live = false) {
   $("#status").textContent = text;
   utilities();
-  if (inspector.open)
+  if (metricPage)
     $("#stamp").textContent = text + " · " + $("#updated").textContent;
   $("#status").classList.toggle("live", live);
 }
@@ -884,7 +889,7 @@ async function refresh() {
   try {
     const next = await get("stats");
     await Promise.all(
-      keys.map(async (k) => {
+      historyKeys.map(async (k) => {
         const module = next.modules[k],
           list = historyData[k];
         if (!module) {

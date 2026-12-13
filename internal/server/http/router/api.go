@@ -18,10 +18,15 @@ var dashboard embed.FS
 
 func New(reader Reader) http.Handler {
 	mux := http.NewServeMux()
-	for route, file := range map[string]string{"/{$}": "index.html", "/dashboard.css": "dashboard.css", "/dashboard.js": "dashboard.js"} {
+	pages := map[string]string{"/{$}": "index.html", "/stats/{$}": "index.html", "/dashboard.css": "dashboard.css", "/dashboard.js": "dashboard.js"}
+	for _, module := range []string{"cpu", "gpu", "memory", "disk", "sensors", "network", "battery", "bluetooth", "clock", "remote"} {
+		pages["/stats/"+module+"/{$}"] = "index.html"
+	}
+	for route, file := range pages {
 		mux.HandleFunc("GET "+route, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
 			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Referrer-Policy", "no-referrer")
 			http.ServeFileFS(w, r, dashboard, "web/"+file)
 		})
 	}

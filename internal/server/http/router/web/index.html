@@ -79,19 +79,30 @@
           <div id="uptime"></div>
         </div>
       </section>
+      <nav id="pages" aria-label="监控模块" hidden></nav>
+      <section hidden id="inspector" aria-labelledby="inspectTitle">
+        <div class="line inspectHead">
+          <div>
+            <h2 id="inspectTitle"></h2>
+            <span id="stamp"></span>
+          </div>
+          <select id="device" aria-label="筛选核心或设备"></select>
+        </div>
+        <div id="focusChart"></div>
+        <div id="breakdown"></div>
+      </section>
       <div id="cards" aria-label="选择监控指标"></div>
       <nav id="tools" aria-label="辅助模块">
-        <button>蓝牙 <span id="bt"></span></button
-        ><button>时钟 <span id="localTime"></span></button
-        ><button>远程 <span id="remote"></span></button>
+        <a href="/stats/bluetooth/">蓝牙 <span id="bt"></span></a
+        ><a href="/stats/clock/">时钟 <span id="localTime"></span></a
+        ><a href="/stats/remote/">远程 <span id="remote"></span></a>
       </nav>
-      <dialog id="utility" aria-labelledby="utilityTitle">
+      <section hidden id="utility" aria-labelledby="utilityTitle">
         <div class="line">
           <h2 id="utilityTitle"></h2>
-          <form method="dialog"><button aria-label="关闭">×</button></form>
         </div>
         <div id="utilityRows"></div>
-      </dialog>
+      </section>
       <div class="grid">
         <section class="panel trend">
           <div class="line">
@@ -138,17 +149,5 @@
       </section>
       <footer>System Stats <span id="rate"></span></footer>
     </main>
-    <dialog id="inspector" aria-labelledby="inspectTitle">
-      <div class="line inspectHead">
-        <div>
-          <h2 id="inspectTitle"></h2>
-          <span id="stamp"></span>
-        </div>
-        <select id="device" aria-label="筛选核心或设备"></select
-        ><button id="dismiss" aria-label="关闭详情" autofocus>×</button>
-      </div>
-      <div id="focusChart"></div>
-      <div id="breakdown"></div>
-    </dialog>
   </body>
 </html>

@@ -65,3 +65,25 @@ func TestDashboard(t *testing.T) {
 		}
 	}
 }
+
+func TestModuleRoutes(t *testing.T) {
+	h := New(nil)
+	for _, module := range []string{"", "cpu", "gpu", "memory", "disk", "sensors", "network", "battery", "bluetooth", "clock", "remote"} {
+		path := "/stats/"
+		if module != "" {
+			path += module + "/"
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path+"?minutes=5", nil))
+		if w.Code != 200 || !strings.Contains(w.Body.String(), "/dashboard.js") || strings.Contains(w.Body.String(), "<dialog") {
+			t.Errorf("invalid module page %s: %d", path, w.Code)
+		}
+	}
+	for path, want := range map[string]int{"/stats/cpu": 307, "/stats/unknown/": 404, "/stats/cpu/extra": 404, "/stats/dashboard.js": 404} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		if w.Code != want {
+			t.Errorf("%s: %d", path, w.Code)
+		}
+	}
+}
