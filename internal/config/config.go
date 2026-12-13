@@ -24,7 +24,7 @@ func Load(args []string) (Config, error) {
 	f.StringVar(&c.Root, "host-root", env("STATS_HOST_ROOT", "/"), "absolute host root")
 	interval := f.String("interval", env("STATS_INTERVAL", "5s"), "sample interval")
 	retention := f.String("retention", env("STATS_RETENTION", "1h"), "history window")
-	modules := f.String("modules", env("STATS_MODULES", "host,cpu,memory,filesystem,disk,sensors,network"), "enabled modules")
+	modules := f.String("modules", env("STATS_MODULES", "host,cpu,gpu,memory,filesystem,disk,sensors,network,battery,bluetooth"), "enabled modules")
 	exclude := f.String("exclude", env("STATS_EXCLUDE", ""), "excluded devices and mounts")
 	if err := f.Parse(args); err != nil {
 		return c, err

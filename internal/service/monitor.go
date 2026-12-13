@@ -58,6 +58,9 @@ func New(root string, interval, retention time.Duration, modules, exclude []stri
 		"disk":       rates(root, "disk", skip),
 		"filesystem": func() (any, error) { return filesystems(root, skip) },
 	}
+	for _, kind := range []string{"gpu", "battery", "bluetooth"} {
+		all[kind] = func() (any, error) { return devices(root, kind) }
+	}
 	if interval <= 0 || retention < interval || retention/interval > 10000 {
 		return nil, errors.New("invalid history capacity")
 	}
