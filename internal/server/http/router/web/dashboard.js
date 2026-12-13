@@ -9,6 +9,14 @@ const specs = {
     "使用率",
     "M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3",
   ],
+  gpu: [
+    "GPU",
+    "GPU 使用率",
+    "图形设备",
+    "#79d7ff",
+    "使用率",
+    "M2 5h20v14H2z M6 9h7v6H6z M17 9h2m-2 4h2",
+  ],
   memory: [
     "内存",
     "内存使用率",
@@ -26,6 +34,14 @@ const specs = {
     "M2 13l3-9h14l3 9v6H2z M2 13h20M6 16h1m3 0h1",
     "写入",
   ],
+  sensors: [
+    "传感器",
+    "传感器趋势",
+    "温度与转速",
+    "#fc927e",
+    "读数",
+    "M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0 M12 9v9 M18 6h3m-3 4h2",
+  ],
   network: [
     "网络",
     "网络吞吐量",
@@ -34,6 +50,14 @@ const specs = {
     "下载",
     "M7 3v17m-5-5 5 5 5-5M17 21V4m-5 5 5-5 5 5",
     "上传",
+  ],
+  battery: [
+    "电池",
+    "剩余电量",
+    "电池状态",
+    "#aed87d",
+    "电量",
+    "M2 6h17v12H2z M22 10v4M6 10v4m4-4v4",
   ],
 };
 const keys = Object.keys(specs),
@@ -50,6 +74,9 @@ const defaults = {
 };
 const labels = {
   cpu: "CPU",
+  gpu: "GPU",
+  sensors: "传感器",
+  battery: "电池",
   memory: "内存",
   disk: "磁盘读取",
   write: "磁盘写入",
@@ -59,7 +86,10 @@ const labels = {
 };
 function loadTheme() {
   try {
-    const stored = JSON.parse(localStorage.getItem(themeKey));
+    const stored = {
+      ...defaults,
+      ...JSON.parse(localStorage.getItem(themeKey)),
+    };
     if (
       stored &&
       ["mono", "mix"].includes(stored.mode) &&
@@ -152,7 +182,132 @@ function el(tag, text, parent) {
   parent.append(e);
   return e;
 }
+const groups = {
+  cpu: "CPU 温度",
+  gpu: "GPU 温度",
+  memory: "内存温度",
+  disk: "磁盘温度",
+  other: "其他热区",
+  fan: "风扇转速",
+};
+function hardware(k) {
+  return ["gpu", "battery", "sensors"].includes(k);
+}
+function channels(k, data) {
+  return Object.entries(data || {}).sort(([a, x], [b, y]) => {
+    if (k === "sensors") {
+      const order = Object.keys(groups);
+      const diff = order.indexOf(x.group) - order.indexOf(y.group);
+      if (diff) return diff;
+    }
+    return a.localeCompare(b, "en", { numeric: true });
+  });
+}
+function primary(k, data) {
+  const entries = channels(k, data);
+  return (
+    (entries.find(([, v]) => valid(v.value ?? v.percent)) || entries[0])?.[0] ||
+    ""
+  );
+}
+function unitValue(v, unit) {
+  return !valid(v)
+    ? "—"
+    : unit === "RPM"
+      ? Math.round(v) + " RPM"
+      : unit === "°C"
+        ? v.toFixed(1) + " °C"
+        : pct(v);
+}
+function caption(k, id, v) {
+  if (k !== "sensors") return id;
+  const hw = id.split(":").at(-2);
+  return v.label + " · " + hw;
+}
+function hardwareRows(k, parent) {
+  const entries = channels(k, s[k]);
+  const sections =
+    k === "sensors" ? Object.entries(groups) : [["", specs[k][2]]];
+  for (const [kind, title] of sections) {
+    const section = el("section", "", parent);
+    el("h3", title, section);
+    const items = entries.filter(([, v]) => !kind || v.group === kind);
+    if (!items.length) el("span", "未提供", section).className = "sub";
+    for (const [id, v] of items) {
+      const b = el("button", "", section);
+      b.className = "sensorLine line";
+      b.setAttribute("aria-pressed", id === inspecting);
+      el("span", caption(k, id, v) + (v.state ? " · " + v.state : ""), b);
+      const val = v.value ?? v.percent;
+      el(
+        "b",
+        valid(val)
+          ? unitValue(val, v.unit)
+          : v.status === "denied"
+            ? "无权限"
+            : "无读数",
+        b,
+      );
+      b.onclick = () => {
+        inspecting = id;
+        render();
+        inspector.scrollTop = 0;
+        device.focus({ preventScroll: true });
+      };
+    }
+  }
+}
+function utilities() {
+  const adapters = Object.entries(s.bluetooth || {});
+  $("#bt").textContent = adapters.length
+    ? adapters.length + " 个适配器"
+    : "未提供";
+  $("#remote").textContent = $("#status").textContent;
+  $("#localTime").textContent = clock(Date.now());
+  const body = $("#utilityRows");
+  if (!$("#utility").open) return;
+  body.replaceChildren();
+  function line(a, b) {
+    const r = el("div", "", body);
+    r.className = "line";
+    el("span", a, r);
+    el("b", b, r);
+  }
+  const key = $("#utility").dataset.key;
+  if (key === "bt") {
+    if (!adapters.length) line("蓝牙适配器", "未提供");
+    for (const [name, v] of adapters) line(name, v.state || "已检测");
+  } else if (key === "localTime") {
+    line("浏览器本地时间", clock(Date.now()));
+    line("UTC", new Date().toISOString().slice(11, 19));
+    line("最近采样 · UTC", s.sampled_at?.slice(11, 19) || "—");
+  } else {
+    line("当前主机", s.host?.hostname || "—");
+    line("连接状态", $("#status").textContent);
+    line("采样间隔", s.interval_seconds ? s.interval_seconds + " 秒" : "—");
+    for (const [name, v] of Object.entries(s.modules || {}))
+      line(specs[name]?.[0] || name, v.status);
+  }
+}
+for (const btn of document.querySelectorAll("#tools button"))
+  btn.onclick = () => {
+    const dlg = $("#utility");
+    dlg.dataset.key = btn.querySelector("span").id;
+    $("#utilityTitle").textContent = btn.firstChild.textContent.trim();
+    dlg.showModal();
+    utilities();
+  };
+setInterval(() => {
+  $("#localTime").textContent = clock(Date.now());
+  if ($("#utility").open && $("#utility").dataset.key === "localTime")
+    utilities();
+}, 1000);
+
 function values(k, data) {
+  if (hardware(k)) {
+    const v = data?.[primary(k, data)];
+    return [v?.value ?? v?.percent];
+  }
   if (k === "cpu") return [data?.cpu?.usage_percent];
   if (k === "memory") return [data?.usage_percent];
   const fields = k === "disk" ? ["read", "write"] : ["rx", "tx"];
@@ -236,6 +391,30 @@ function renderInspector() {
     : Object.keys(data || {})
         .filter((n) => !isCPU || /^cpu\d+$/.test(n))
         .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  if (hardware(k)) {
+    const entries = channels(k, data);
+    if (!Object.hasOwn(data || {}, inspecting)) inspecting = primary(k, data);
+    device.hidden = !entries.length;
+    const signature = JSON.stringify([
+      k,
+      entries.map(([id, v]) => [id, v.label]),
+    ]);
+    if (device.dataset.source !== signature) {
+      device.dataset.source = signature;
+      device.replaceChildren();
+      for (const [id, v] of entries)
+        device.add(new Option(caption(k, id, v), id));
+    }
+    device.value = inspecting;
+    inspector.style.setProperty("--accent", accent(k));
+    $("#inspectTitle").textContent = specs[k][0] + " 详情";
+    $("#stamp").textContent =
+      $("#status").textContent + " · " + $("#updated").textContent;
+    const root = $("#breakdown");
+    root.replaceChildren();
+    hardwareRows(k, root);
+    return;
+  }
   if (!names.includes(inspecting)) inspecting = "";
   device.hidden = !names.length;
   if (device.dataset.source !== JSON.stringify([k, names])) {
@@ -373,7 +552,15 @@ function details() {
     else el("span", "", r);
     el("b", value, r);
   }
-  if (selected === "cpu") {
+  if (hardware(selected)) {
+    for (const [id, v] of channels(selected, data)) {
+      const btn = el("button", "", rows);
+      btn.className = "line sensorLine";
+      el("span", caption(selected, id, v), btn);
+      el("b", unitValue(v.value ?? v.percent, v.unit), btn);
+      btn.onclick = () => openDetail(selected, id);
+    }
+  } else if (selected === "cpu") {
     Object.keys(data)
       .filter((n) => /^cpu\d+$/.test(n))
       .sort((a, b) => a.slice(3) - b.slice(3))
@@ -441,6 +628,21 @@ function render() {
       cfg = specs[k],
       [a, b] = values(k, s[k]);
     card.setAttribute("aria-pressed", k === selected);
+    if (hardware(k)) {
+      const id = primary(k, s[k]),
+        v = s[k]?.[id];
+      const [number, unit] = unitValue(a, v?.unit)
+        .replace("%", " %")
+        .split(" ");
+      card.querySelector("strong").textContent = number;
+      card.querySelector("em").textContent = unit || "";
+      card.querySelector(".sub").textContent = v
+        ? v.label || id + (v.state ? " · " + v.state : "")
+        : s.modules?.[k]
+          ? "未提供"
+          : "未启用";
+      continue;
+    }
     const [number, unit] = (
       cfg[6] ? speed(a) : pct(a).replace("%", " %")
     ).split(" ");
@@ -485,6 +687,7 @@ function render() {
     bar(cell, v.usage_percent);
     el("span", v.status === "denied" ? "无权限" : pct(v.usage_percent), cell);
   }
+  utilities();
   drawAll();
 }
 function points(k) {
@@ -501,25 +704,29 @@ function draw(canvas, k, large = false) {
   const c = canvas.getContext("2d");
   c.scale(dpr, dpr);
   const cfg = specs[k],
-    fmt = cfg[6] ? speed : pct,
+    channelKey = large && inspecting ? inspecting : primary(k, s[k]),
+    unit = s[k]?.[channelKey]?.unit,
+    fmt = k === "sensors" ? (v) => unitValue(v, unit) : cfg[6] ? speed : pct,
     colors = [accent(k), accent(k === "disk" ? "write" : "upload")],
     list =
-      large && inspecting
+      (large && inspecting) || (hardware(k) && channelKey)
         ? points(k).map((p) => ({
             t: p.t,
-            v: p.byDevice[inspecting] ?? [null, null],
+            v: p.byDevice[channelKey] ?? (cfg[6] ? [null, null] : [null]),
           }))
         : points(k);
   const max = Math.max(1, ...list.flatMap((p) => p.v).filter(valid));
-  const top = large && !cfg[6] ? 100 : max * 1.18;
-  const left = large ? (cfg[6] ? 82 : 44) : 0,
+  const bottom =
+    k === "sensors" ? Math.min(0, ...list.map((p) => p.v[0]).filter(valid)) : 0;
+  const top = large && !cfg[6] && k !== "sensors" ? 100 : max * 1.18;
+  const left = large ? (cfg[6] || unit === "RPM" ? 82 : 44) : 0,
     right = w - (large ? 9 : 0),
     base = h - (large ? 26 : 0);
   const first = list[0]?.t,
     last = list.at(-1)?.t,
     span = last - first || 1;
   const x = (t) => left + ((right - left) * (t - first)) / span,
-    y = (v) => base - (v / top) * (base - 9);
+    y = (v) => base - ((v - bottom) / (top - bottom)) * (base - 9);
   c.font = "11px system-ui";
   c.fillStyle = "#929db0";
   if (large) {
@@ -542,8 +749,16 @@ function draw(canvas, k, large = false) {
       ),
     );
     for (let i = 0; i <= 4; i++) {
-      const v = (top * i) / 4;
-      c.fillText(cfg[6] ? speed(v) : Math.round(v) + "%", 0, y(v) + 4);
+      const v = bottom + ((top - bottom) * i) / 4;
+      c.fillText(
+        k === "sensors"
+          ? Math.round(v) + (unit || "")
+          : cfg[6]
+            ? speed(v)
+            : Math.round(v) + "%",
+        0,
+        y(v) + 4,
+      );
       c.strokeStyle = "#2b313c";
       c.setLineDash([3, 4]);
       c.beginPath();
@@ -658,6 +873,7 @@ async function get(path) {
 }
 function status(text, live = false) {
   $("#status").textContent = text;
+  utilities();
   if (inspector.open)
     $("#stamp").textContent = text + " · " + $("#updated").textContent;
   $("#status").classList.toggle("live", live);

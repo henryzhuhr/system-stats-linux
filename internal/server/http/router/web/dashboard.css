@@ -626,3 +626,84 @@ body:has(#inspector[open]) {
     right: 12px;
   }
 }
+#cards {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+.card {
+  padding-inline: 13px;
+}
+.card strong {
+  font-size: clamp(21px, 2vw, 28px);
+}
+.card em {
+  font-size: 12px;
+}
+.card::after {
+  right: 10px;
+}
+#tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 16px;
+  margin-top: 12px;
+}
+#tools button {
+  border: 0;
+  padding: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#tools span {
+  color: #e3ebf6;
+  margin-left: 5px;
+}
+#utility {
+  background: var(--panel);
+  color: inherit;
+  border: 1px solid var(--edge);
+  border-radius: 16px;
+  width: min(400px, 94vw);
+  padding: 22px;
+}
+#utility::backdrop {
+  background: #05070bbe;
+}
+#utilityRows .line {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+.sensorLine {
+  width: 100%;
+  border: 0;
+  font-size: 13px;
+  padding: 10px 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.sensorLine b {
+  white-space: nowrap;
+  color: var(--accent);
+}
+.sensorLine[aria-pressed="true"] {
+  background: #ffffff0d;
+}
+@media (max-width: 1150px) {
+  #cards {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 680px) {
+  #cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #tools {
+    justify-content: space-between;
+    gap: 0;
+  }
+  #tools button {
+    padding: 3px;
+    font-size: 11px;
+  }
+}

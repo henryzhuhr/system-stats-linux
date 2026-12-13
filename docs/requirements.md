@@ -20,7 +20,7 @@ P0 为首版必需能力。P1 按硬件和驱动支持情况扩展。所有百�
 | P0 | 文件系统 | 按挂载点显示类型、总量、已用量、普通用户可用量、使用率和 inode 使用率 | /proc/self/mountinfo、statfs |
 | P0 | 块设备 | 每块物理盘的读写字节速率、读写 IOPS 和忙碌时间占比 | /proc/diskstats、/sys/block |
 | P0 | 网络 | 各非回环接口的状态、收发累计字节、收发速率、错误和丢包计数 | /proc/net/dev、/sys/class/net |
-| P1 | 散热 | 按传感器显示 CPU、主板、SSD 温度（°C）和风扇转速（RPM），只读 | /sys/class/hwmon、/sys/class/thermal |
+| P1 | 散热 | 统一展示 CPU 封装及可用核心、GPU、内存、磁盘和其他热区温度（°C），以及风扇转速（RPM）。只读，按通道查询趋势，缺少读数时不推算 | /sys/class/hwmon、/sys/class/thermal |
 | P1 | 供电 | 外接电源状态、电池电量、充放电状态、功率（W）、满充容量与设计容量之比 | /sys/class/power_supply |
 | P1 | GPU | 驱动可提供时展示利用率、显存占用和温度 | DRM sysfs 或厂商接口 |
 | P1 | 进程 | 分别按 CPU 和常驻内存列出前 5 个进程，仅返回 PID、进程名和指标值 | /proc/[pid] |

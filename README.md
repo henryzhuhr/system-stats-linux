@@ -8,7 +8,11 @@
 
 启动后在主机浏览器打开 [仪表盘](http://127.0.0.1:9110/)。远程访问请先按[部署说明](docs/requirements.md#docker-compose-部署)建立 SSH 转发，再打开 [本地转发地址](http://127.0.0.1:19110/)。页面会展示主机名和设备信息，请勿直接开放到公网。
 
-点击 CPU、内存、磁盘 I/O 或网络卡片打开详情。点击逻辑核心或通过下拉菜单筛选单个核心、磁盘或网卡，趋势图随选择更新。按 Esc、点击关闭按钮或面板外部返回总览。可切换最近 5 分钟、15 分钟和 1 小时，历史不足时按已有样本绘制。磁盘和网络显示各设备有效速率之和，虚拟网卡可能重复统计流量。暂停刷新只影响当前页面。HTML、CSS 与 JavaScript 随 Go 二进制一起发布，无需安装 Node.js。
+按 [Stats 的模块顺序](https://github.com/exelban/stats/blob/master/Stats/AppDelegate.swift) 排列 CPU、GPU、内存、磁盘、传感器、网络和电池卡片，下方依次为蓝牙、时钟、远程。蓝牙仅展示适配器运行状态，时钟显示浏览器当地时间和 UTC，远程展示当前连接和各模块状态。
+
+点击「传感器」按 CPU、GPU、内存、磁盘、其他热区和风扇分组查看。选择通道可查看当前、平均、峰值和历史曲线。首页优先展示首个有效 CPU 温度通道。驱动未暴露的通道显示未提供，风扇停转的有效读数为 0 RPM。温度按驱动标签归类，可能存在无法识别的热区。显卡负载依赖驱动提供 gpu_busy_percent。
+
+点击指标卡片打开详情。点击逻辑核心或通过下拉菜单筛选单个核心、磁盘或网卡，趋势图随选择更新。按 Esc、点击关闭按钮或面板外部返回总览。可切换最近 5 分钟、15 分钟和 1 小时，历史不足时按已有样本绘制。磁盘和网络显示各设备有效速率之和，虚拟网卡可能重复统计流量。暂停刷新只影响当前页面。HTML、CSS 与 JavaScript 随 Go 二进制一起发布，无需安装 Node.js。
 
 右上角的「配色」可切换单色和混色。单色统一所有指标的强调色，混色可分别调整 CPU、内存、磁盘读写、网络收发和文件系统。同色双曲线用虚线表示写入或上传。设置仅保存在当前浏览器，点击「恢复默认」回到初始混色。异常状态和高占用警示保留警示色。
 
@@ -38,7 +42,7 @@ Compose 使用主机网络并将宿主机根目录只读挂载到 /host。请仅
 | --- | --- | --- |
 | -listen | STATS_LISTEN | 127.0.0.1:9110，仅限回环地址 |
 | -host-root | STATS_HOST_ROOT | /，容器内为 /host |
-| -modules | STATS_MODULES | host,cpu,memory,filesystem,disk,network |
+| -modules | STATS_MODULES | host,cpu,gpu,memory,filesystem,disk,sensors,network,battery,bluetooth |
 | -exclude | STATS_EXCLUDE | 逗号分隔设备名或挂载点，默认排除 lo |
 | -retention | STATS_RETENTION | 1h，最多 10000 个采样周期 |
 | -interval | STATS_INTERVAL | 5s，范围 1s 至 1h |
