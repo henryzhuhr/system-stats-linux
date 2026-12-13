@@ -1,0 +1,12 @@
+FROM golang:1.26 AS build
+WORKDIR /src
+COPY go.mod ./
+COPY cmd ./cmd
+COPY internal ./internal
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /stats ./cmd/stats
+
+FROM scratch
+COPY --from=build /stats /stats
+COPY LICENSE /LICENSE
+USER 65534:65534
+ENTRYPOINT ["/stats"]

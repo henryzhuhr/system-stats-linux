@@ -18,3 +18,5 @@ services:
         read_only: true
         bind:
           propagation: rslave
+    tmpfs:
+      - /host/var/lib/docker:ro,nosuid,nodev,noexec,size=64k,mode=0000
