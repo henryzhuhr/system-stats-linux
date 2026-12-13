@@ -1,8 +1,45 @@
 # system-stats-linux
 
-面向 Linux 宿主机的 Go 监控服务，计划通过 Docker Compose 部署，提供只读 HTTP 接口查询资源使用情况和最近一小时的采样历史。
+面向 Linux 宿主机的 Go 监控服务，通过 Docker Compose 部署，提供只读 HTTP 接口查询资源使用情况和最近一小时的采样历史。
 
-当前处于设计阶段，首个目标版本为 v0.1.0。尚无可运行的服务或镜像。
+首个目标版本为 v0.1.0。当前开发版默认每 5 秒采集主机信息、CPU、内存、文件系统、块设备和网络数据。内存中最多保存最近一小时的 720 个快照，重启后清空。
+
+## 在 Linux 上运行
+
+```sh
+export STATS_IMAGE=system-stats-linux:dev
+docker build -t "$STATS_IMAGE" .
+docker compose up -d
+curl -fsS http://127.0.0.1:9110/healthz
+curl -fsS http://127.0.0.1:9110/api/v1/stats
+curl -fsS "http://127.0.0.1:9110/api/v1/history?module=cpu"
+docker compose down
+```
+
+Compose 使用主机网络并将宿主机根目录只读挂载到 /host。请仅在可信环境运行，确保子挂载也为只读。容器可以读取普通用户有权访问的宿主机文件。默认遮蔽 Docker 数据目录 `/var/lib/docker`，如使用自定义目录，需同步调整 compose.yaml 中的 tmpfs 目标。挂载传播可能带入后续新增的可写子挂载，主机挂载变化后需重新检查并重建容器。Docker Desktop 等虚拟机环境反映 Linux 虚拟机的指标。
+
+- /healthz 检查所有已启用模块，缺少快照、采样失败或快照超过两个采样周期时返回 503。部分子挂载不可读时单独标记 denied。
+- /api/v1/stats 返回缓存。首次采样、计数器回退或设备重新出现时，速率为 null。模块失败时查看 modules 内的状态和采样时间。
+- /api/v1/history 需要 module，可选 RFC3339 时间参数 from（含）和 to（不含）。按模块采样时间升序返回。未知模块或无效范围返回 400。
+
+## 本地开发
+
+使用 Go 1.26，在 Linux 上运行 `go run ./cmd/stats`。参数优先于环境变量。
+
+| 参数 | 环境变量 | 默认值 |
+| --- | --- | --- |
+| -listen | STATS_LISTEN | 127.0.0.1:9110，仅限回环地址 |
+| -host-root | STATS_HOST_ROOT | /，容器内为 /host |
+| -modules | STATS_MODULES | host,cpu,memory,filesystem,disk,network |
+| -exclude | STATS_EXCLUDE | 逗号分隔设备名或挂载点，默认排除 lo |
+| -retention | STATS_RETENTION | 1h，最多 10000 个采样周期 |
+| -interval | STATS_INTERVAL | 5s，范围 1s 至 1h |
+
+```sh
+go test -race ./...
+go vet ./...
+golangci-lint run
+```
 
 - [指标与部署需求](docs/requirements.md)
 - [分支与版本规范](docs/versioning.md)
@@ -12,7 +49,9 @@
 
 感谢 [Serhiy Mytrovtsiy 和 Stats 的贡献者](https://github.com/exelban/stats) 将这款 macOS 系统监控工具开源。Stats 对 CPU、内存、磁盘、网络和硬件传感器的指标划分，为我们设计 Linux 服务器监控服务提供了参考。
 
-本项目独立开发，目前仅参考了 Stats 的功能设计，未引入其源代码或资源。
+也感谢 [EndPoll](https://github.com/exelban/endpoll) 的作者和贡献者。我们在设计 Go 服务时，参考了 EndPoll 如何组织采集任务、存储历史数据，以及通过 Docker Compose 部署服务。
+
+本项目独立开发，目前未引入这两个项目的源代码或资源。
 
 ## 开源许可
 

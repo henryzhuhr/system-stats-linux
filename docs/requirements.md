@@ -54,6 +54,8 @@ HTTP 只提供 GET，统一返回 JSON。时间使用 UTC RFC 3339。请求读�
 
 ### Docker Compose 部署
 
+以下为完整首版目标。开发版启动步骤见 [README](../README.md)。
+
 发布时按版本打标签。部署时在 compose.yaml 同目录的本地 .env 文件中设置 STATS_IMAGE，值为已发布的完整镜像名和版本标签。升级或回滚时修改标签并重新执行以下命令。
 
 ```sh
@@ -91,3 +93,7 @@ curl http://127.0.0.1:19110/api/v1/stats
 采用 Go，首版优先使用标准库。采集器直接读取 procfs 和 sysfs，HTTP 服务使用 net/http。定时采样与请求处理独立运行，采集完成后发布只读快照，使用固定容量的环形缓冲区保存历史。默认以 CGO_ENABLED=0 构建 Linux amd64 版本。
 
 首版按第 4 节验收。通过验收后，再评估将采样间隔缩短到 2 秒的成本。保持一小时历史需要将容量从 720 增至 1800 个快照。优化实验以无查询时平均 CPU 低于单核 0.1%、正常查询负载下低于单核 0.5%、常驻内存低于 20 MiB、二进制小于 15 MiB 为目标，测试时记录查询频率和持续时间。
+
+### 技术参考
+
+参考 [EndPoll 的 Go 服务入口](https://github.com/exelban/endpoll/blob/master/main.go) 和 [部署示例](https://github.com/exelban/endpoll#installation)，将采样调度、历史存储和 HTTP 查询分开，便于独立测试。首版仍使用内存环形缓冲区。若后续需要跨重启保留历史，再评估 BoltDB、SQLite 和按时间聚合的存储成本。配置热更新和内嵌 Web 页面留待后续评估。
