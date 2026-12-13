@@ -28,6 +28,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	notifier, err := configuredNotifier()
+	if err != nil {
+		return err
+	}
 	m, err := service.New(c.Root, c.Interval, c.Retention, c.Modules, c.Exclude)
 	if err != nil {
 		return err
@@ -46,12 +50,20 @@ func run() error {
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
 	slog.Info("listening", "address", c.Listen)
+	observe := observeHealth(ctx, notifier)
+	publish := func() {
+		if s, ok := m.Latest(); ok {
+			observe(s)
+		}
+	}
+	publish()
 	ticker := time.NewTicker(c.Interval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
 			m.Sample()
+			publish()
 		case err := <-done:
 			return err
 		case <-ctx.Done():

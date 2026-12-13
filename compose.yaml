@@ -11,6 +11,9 @@ services:
     environment:
       STATS_LISTEN: "127.0.0.1:9110"
       STATS_HOST_ROOT: /host
+      STATS_BARK_ENABLED: "${STATS_BARK_ENABLED:-false}"
+      STATS_BARK_DEVICE_KEY: "${STATS_BARK_DEVICE_KEY:-}"
+      STATS_BARK_SERVER: "${STATS_BARK_SERVER:-https://api.day.app}"
     volumes:
       - type: bind
         source: /
