@@ -175,11 +175,184 @@ for (const k of keys) {
     label +
     '</span><strong>—</strong><em></em><span class="sub">等待采样</span><canvas></canvas>';
   historyData[k] = [];
-  card.onclick = () => {
-    selected = k;
-    hover = null;
-    render();
-  };
+  card.setAttribute("aria-haspopup", "dialog");
+  card.title = "查看" + label + "详情";
+  card.onclick = () => openDetail(k);
+}
+const inspector = $("#inspector"),
+  device = $("#device"),
+  trend = $(".trend");
+let inspecting = "";
+function openDetail(key, name = "") {
+  selected = key;
+  inspecting = name;
+  hover = null;
+  $("#focusChart").append(trend);
+  inspector.showModal();
+  inspector.scrollTop = 0;
+  render();
+}
+$("#dismiss").onclick = () => inspector.close();
+inspector.onclick = (e) => {
+  if (e.target !== inspector) return;
+  const b = inspector.getBoundingClientRect();
+  if (
+    e.clientX < b.left ||
+    e.clientX > b.right ||
+    e.clientY < b.top ||
+    e.clientY > b.bottom
+  )
+    inspector.close();
+};
+inspector.onclose = () => {
+  inspecting = "";
+  hover = null;
+  $(".grid").prepend(trend);
+  render();
+  cards[selected].focus({ preventScroll: true });
+};
+device.onchange = () => {
+  inspecting = device.value;
+  render();
+};
+function point(k, t, data) {
+  const byDevice = Object.create(null);
+  if (k !== "memory")
+    for (const [name, v] of Object.entries(data || {})) {
+      if (name === "cpu" && k === "cpu") continue;
+      byDevice[name] =
+        k === "cpu" ? [v.usage_percent] : values(k, { device: v });
+    }
+  return { t, v: values(k, data), byDevice };
+}
+function renderInspector() {
+  if (!inspector.open) return;
+  const k = selected,
+    data = s[k],
+    isCPU = k === "cpu",
+    isMem = k === "memory";
+  const names = isMem
+    ? []
+    : Object.keys(data || {})
+        .filter((n) => !isCPU || /^cpu\d+$/.test(n))
+        .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  if (!names.includes(inspecting)) inspecting = "";
+  device.hidden = !names.length;
+  if (device.dataset.source !== JSON.stringify([k, names])) {
+    device.dataset.source = JSON.stringify([k, names]);
+    device.replaceChildren(new Option(isCPU ? "全部核心" : "全部设备", ""));
+    for (const n of names)
+      device.add(new Option(isCPU ? "CPU " + n.slice(3) : n, n));
+  }
+  device.value = inspecting;
+  inspector.style.setProperty("--accent", accent(k));
+  $("#inspectTitle").textContent = specs[k][0] + " 详情";
+  $("#stamp").textContent = [
+    $("#status").textContent,
+    $("#updated").textContent,
+  ].join(" · ");
+  const list = $("#breakdown");
+  list.replaceChildren();
+  function group(label) {
+    const box = el("section", "", list);
+    el("h3", label, box);
+    return box;
+  }
+  function stat(box, label, value, ratio) {
+    const row = el("div", "", box);
+    row.className = "row";
+    el("span", label, row);
+    if (valid(ratio)) bar(row, ratio);
+    else el("span", "", row);
+    el("b", value ?? "—", row);
+  }
+  if (!data || !Object.keys(data).length) {
+    el(
+      "p",
+      data ? "未检测到设备" : s.modules?.[k] ? "暂时无法采集" : "该模块未启用",
+      list,
+    );
+    return;
+  }
+  if (isCPU) {
+    const v = data[inspecting || "cpu"],
+      box = group("处理器时间分布");
+    for (const [key, label] of Object.entries({
+      user: "用户",
+      system: "系统",
+      idle: "空闲",
+      iowait: "I/O 等待",
+      nice: "低优先级",
+      irq: "硬中断",
+      softirq: "软中断",
+      steal: "虚拟化等待",
+    })) {
+      const n = v[key + "_percent"];
+      stat(box, label, pct(n), n);
+    }
+    const cores = group("逻辑核心 · " + names.length);
+    for (const name of names) {
+      const btn = el("button", "", cores);
+      btn.type = "button";
+      btn.className = "core";
+      btn.setAttribute("aria-pressed", name === inspecting);
+      el("span", "CPU " + name.slice(3), btn);
+      bar(btn, data[name].usage_percent);
+      el("b", pct(data[name].usage_percent), btn);
+      btn.onclick = () => {
+        inspecting = inspecting === name ? "" : name;
+        render();
+        inspector.scrollTop = 0;
+        device.focus({ preventScroll: true });
+      };
+    }
+  } else if (isMem) {
+    const ram = group("物理内存"),
+      swap = group("交换空间");
+    stat(ram, "使用率", pct(data.usage_percent), data.usage_percent);
+    for (const [key, name] of Object.entries({
+      total: "总容量",
+      used: "已使用",
+      available: "可用",
+      cached: "缓存",
+    }))
+      stat(ram, name, bytes(data[key + "_bytes"]));
+    stat(
+      swap,
+      "使用率",
+      data.swap_total_bytes === 0 ? "未启用" : pct(data.swap_usage_percent),
+      data.swap_usage_percent,
+    );
+    stat(swap, "总容量", bytes(data.swap_total_bytes));
+    stat(swap, "已使用", bytes(data.swap_used_bytes));
+    stat(swap, "可用", bytes(data.swap_total_bytes - data.swap_used_bytes));
+  } else
+    for (const n of inspecting ? [inspecting] : names) {
+      const v = data[n],
+        box = group(n),
+        [a, b] = values(k, { device: v });
+      stat(box, specs[k][4], speed(a));
+      stat(box, specs[k][6], speed(b));
+      if (k === "disk") {
+        stat(box, "忙碌率", pct(v.busy_percent), v.busy_percent);
+        stat(box, "读取 IOPS", v.read_iops?.toFixed(1));
+        stat(box, "写入 IOPS", v.write_iops?.toFixed(1));
+      } else {
+        stat(box, "链路状态", v.state);
+        stat(box, "累计接收", bytes(v.rx_bytes));
+        stat(box, "累计发送", bytes(v.tx_bytes));
+        stat(
+          box,
+          "错误 · 收 / 发",
+          (v.rx_errors ?? "—") + " / " + (v.tx_errors ?? "—"),
+        );
+        stat(
+          box,
+          "丢包 · 收 / 发",
+          (v.rx_dropped ?? "—") + " / " + (v.tx_dropped ?? "—"),
+        );
+      }
+    }
 }
 function bar(parent, v) {
   const b = el("i", "", parent);
@@ -289,6 +462,7 @@ function render() {
   $("#title").textContent = cfg[1];
   $("#detailTitle").textContent = cfg[2];
   details();
+  renderInspector();
   const body = $("tbody");
   body.replaceChildren();
   const mounts = Object.entries(s.filesystem || {});
@@ -329,7 +503,13 @@ function draw(canvas, k, large = false) {
   const cfg = specs[k],
     fmt = cfg[6] ? speed : pct,
     colors = [accent(k), accent(k === "disk" ? "write" : "upload")],
-    list = points(k);
+    list =
+      large && inspecting
+        ? points(k).map((p) => ({
+            t: p.t,
+            v: p.byDevice[inspecting] ?? [null, null],
+          }))
+        : points(k);
   const max = Math.max(1, ...list.flatMap((p) => p.v).filter(valid));
   const top = large && !cfg[6] ? 100 : max * 1.18;
   const left = large ? (cfg[6] ? 82 : 44) : 0,
@@ -478,6 +658,8 @@ async function get(path) {
 }
 function status(text, live = false) {
   $("#status").textContent = text;
+  if (inspector.open)
+    $("#stamp").textContent = text + " · " + $("#updated").textContent;
   $("#status").classList.toggle("live", live);
 }
 async function refresh() {
@@ -504,12 +686,9 @@ async function refresh() {
           );
           historyData[k] = rows
             .filter((p) => Date.parse(p.sampled_at) < at)
-            .map((p) => ({
-              t: Date.parse(p.sampled_at),
-              v: values(k, p.data),
-            }));
+            .map((p) => point(k, Date.parse(p.sampled_at), p.data));
         }
-        if (prev !== at) historyData[k].push({ t: at, v: values(k, next[k]) });
+        if (prev !== at) historyData[k].push(point(k, at, next[k]));
         historyData[k] = historyData[k].filter((p) => p.t >= at - 3600000);
       }),
     );

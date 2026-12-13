@@ -126,5 +126,17 @@
       </section>
       <footer>System Stats <span id="rate"></span></footer>
     </main>
+    <dialog id="inspector" aria-labelledby="inspectTitle">
+      <div class="line inspectHead">
+        <div>
+          <h2 id="inspectTitle"></h2>
+          <span id="stamp"></span>
+        </div>
+        <select id="device" aria-label="筛选核心或设备"></select
+        ><button id="dismiss" aria-label="关闭详情" autofocus>×</button>
+      </div>
+      <div id="focusChart"></div>
+      <div id="breakdown"></div>
+    </dialog>
   </body>
 </html>
