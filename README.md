@@ -42,6 +42,7 @@ golangci-lint run
 ```
 
 - [指标与部署需求](docs/requirements.md)
+- [通知架构与渠道选型（提案）](docs/notifications.md)
 - [分支与版本规范](docs/versioning.md)
 - [变更记录](CHANGELOG.md)
 
