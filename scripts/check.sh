@@ -2,10 +2,12 @@
 # Run from the repository root. Only test files staged for the next commit.
 set -eu
 git diff --cached --check
+branch=$(git branch --show-current)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git checkout-index --all --prefix="$work/"
 cd "$work"
+sh scripts/check-version.sh "$branch"
 if [ -n "$(gofmt -l .)" ]; then
     gofmt -l .
     exit 1

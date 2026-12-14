@@ -53,3 +53,12 @@ Co-authored-by: Codex <noreply@openai.com>
 3. PR 合并后在验证过的主线或维护线提交上创建附注标签 vX.Y.Z。Git 标签、GitHub Release 和 Docker 镜像使用相同版本标签，程序版本由构建时的 Git 标签提供。
 4. 发布说明记录提交 SHA、镜像摘要和升级命令。候选版标为预发布。禁止覆盖已发布标签或镜像，修复需发新版本。
 5. 部署固定版本。回滚时将 STATS_IMAGE 恢复为上一兼容版本，执行 docker compose pull 和 docker compose up -d，检查 /healthz。
+
+## 发布准备与校验
+
+仓库根目录的 `VERSION` 记录目标版本，不带 v 前缀。已发布版本以远端附注标签为准。准备发布时同步更新 VERSION 和变更记录。项目使用 SemVer 的正式版本和 rc 预发布版本，例如 `0.1.0-rc.1`。候选版通过验收后，用单独的发布准备分支将版本改为 `0.1.0`。
+
+- 日常开发从最新 main 分出短期分支。首版例外，main 只有空提交，首个候选版从已集成基础功能的 feat/core 切出，经 PR 合入 main。
+- 发布准备分支名为 `chore/release-v<版本>`，只做版本整理和发布验证。后续功能另开分支。旧版维护线仍使用 `release/X.Y`。
+- `sh scripts/check.sh` 自动校验暂存快照中的版本和发布准备分支名。创建附注标签前，用 `sh scripts/check-version.sh refs/tags/v0.1.0-rc.1` 核对拟发布标签，版本号按实际替换。
+- 仅推送明确指定的项目分支或标签。以 `local-only/` 开头的分支仅供本地留存，禁止推送。
