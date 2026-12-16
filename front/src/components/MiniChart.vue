@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from "vue";
 import { useDashboardContext } from "../composables/useDashboard";
+import { useReveal } from "../composables/useReveal";
 import { deriveChart, paintChart } from "../lib/charts";
 import type { MetricKey } from "../types";
 
@@ -12,6 +13,7 @@ const ready = computed(() => {
   dash.historyRevision.value;
   return dash.history[props.metric].length > 0;
 });
+const reveal = useReveal(() => ready.value);
 
 function paint(): void {
   const el = canvas.value;
@@ -30,7 +32,7 @@ function paint(): void {
     inspecting: "",
     theme: dash.theme,
   });
-  paintChart(el, context, null);
+  paintChart(el, context, null, reveal.value);
 }
 
 onMounted(() => {
@@ -48,6 +50,7 @@ watchEffect(() => {
   dash.minutes.value;
   dash.theme.mode;
   props.metric;
+  reveal.value;
   paint();
 });
 </script>

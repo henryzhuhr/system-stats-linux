@@ -9,6 +9,7 @@ import {
   watchEffect,
 } from "vue";
 import { useDashboardContext } from "../composables/useDashboard";
+import { useReveal } from "../composables/useReveal";
 import {
   deriveChart,
   deriveLegend,
@@ -60,6 +61,7 @@ const ready = computed(() => {
   historyRevision.value;
   return history[selected].length > 0;
 });
+const reveal = useReveal(() => ready.value);
 const legendKey = computed(
   () => (s.value?.sampled_at ?? "initial") + (ready.value ? "-ready" : "-loading"),
 );
@@ -106,7 +108,7 @@ watchEffect(() => {
   const el = canvas.value;
   const hover = hoverX.value;
   if (s.value && el && context.width && context.height) {
-    paintChart(el, context, hover);
+    paintChart(el, context, hover, reveal.value);
   }
 });
 watch([inspecting, minutes], () => {
@@ -114,7 +116,7 @@ watch([inspecting, minutes], () => {
 });
 
 function onPointerMove(event: PointerEvent): void {
-  hoverX.value = event.offsetX;
+  if (reveal.value >= 1) hoverX.value = event.offsetX;
 }
 function onPointerLeave(): void {
   hoverX.value = null;

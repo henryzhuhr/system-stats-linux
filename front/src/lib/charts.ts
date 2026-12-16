@@ -149,6 +149,7 @@ export function paintChart(
   canvas: HTMLCanvasElement,
   context: ChartContext,
   hoverX: number | null = null,
+  reveal = 1,
 ): void {
   const { width: w, height: h } = context;
   if (!w || !h) return;
@@ -162,6 +163,7 @@ export function paintChart(
     context;
   c.font = "11px system-ui";
   c.fillStyle = "#929db0";
+  const revealProgress = Math.min(1, Math.max(0, reveal));
 
   if (context.large) {
     for (let i = 0; i <= 4; i++) {
@@ -201,6 +203,12 @@ export function paintChart(
     }
   }
 
+  c.save();
+  if (revealProgress < 1) {
+    c.beginPath();
+    c.rect(left, 0, (right - left) * revealProgress, h);
+    c.clip();
+  }
   for (let i = 0; i < (specs[context.key].secondaryLabel ? 2 : 1); i++) {
     const color = colors[i];
     const grad = c.createLinearGradient(0, 0, 0, base);
@@ -248,8 +256,9 @@ export function paintChart(
     }
     finish();
   }
+  c.restore();
 
-  if (context.large && hoverX !== null && list.length) {
+  if (context.large && revealProgress >= 1 && hoverX !== null && list.length) {
     const nearest = list.reduce((a, b) =>
       Math.abs(x(a.t) - hoverX) < Math.abs(x(b.t) - hoverX) ? a : b,
     );

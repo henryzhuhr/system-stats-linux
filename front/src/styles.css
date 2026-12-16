@@ -768,19 +768,6 @@ a:focus-visible {
   }
 }
 
-.chart-canvas {
-  opacity: 0;
-  transform: translateY(5px);
-  transition:
-    opacity 0.5s ease,
-    transform 0.5s ease;
-}
-
-.chart-canvas.chart-ready {
-  opacity: 1;
-  transform: translateY(0);
-}
-
 .data-value {
   animation: data-value-in 0.3s ease both;
 }
@@ -795,12 +782,6 @@ a:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chart-canvas {
-    opacity: 1;
-    transform: none;
-    transition: none;
-  }
-
   .data-value {
     animation: none;
   }
