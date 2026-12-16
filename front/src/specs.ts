@@ -140,3 +140,18 @@ export function colorKeys(mode: ThemeState["mode"]): ThemeColorKey[] {
     "filesystem",
   ];
 }
+
+export interface ThemeReference {
+  key: ThemeColorKey;
+  label: string;
+  color: string;
+}
+
+export function defaultReferences(): ThemeReference[] {
+  const base = defaults();
+  return colorKeys("mix").map((key) => ({
+    key,
+    label: themeLabels[key],
+    color: base[key],
+  }));
+}

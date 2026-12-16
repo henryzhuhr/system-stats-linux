@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useDashboardContext } from "../composables/useDashboard";
+import { defaultReferences } from "../specs";
 import type { ThemeColorKey } from "../types";
 
 const {
@@ -11,8 +12,14 @@ const {
   resetTheme,
 } = useDashboardContext();
 
+const references = defaultReferences();
+
 function onPickerInput(key: ThemeColorKey, event: Event): void {
   setThemeColor(key, (event.target as HTMLInputElement).value);
+}
+
+function isReferenceActive(color: string): boolean {
+  return theme.mono.toLowerCase() === color.toLowerCase();
 }
 </script>
 
@@ -49,6 +56,24 @@ function onPickerInput(key: ThemeColorKey, event: Event): void {
           @input="onPickerInput(entry.key, $event)"
         />
       </label>
+    </div>
+    <div v-if="theme.mode === 'mono'" id="references">
+      <span class="refTitle">默认参考</span>
+      <div class="refGrid" role="group" aria-label="默认参考色">
+        <button
+          v-for="reference in references"
+          :key="reference.key"
+          type="button"
+          class="refColor"
+          :style="{ '--swatch': reference.color }"
+          :title="reference.label + ' · ' + reference.color.toUpperCase()"
+          :aria-pressed="isReferenceActive(reference.color)"
+          @click="setThemeColor('mono', reference.color)"
+        >
+          <span class="swatch" aria-hidden="true"></span>
+          <span>{{ reference.label }}</span>
+        </button>
+      </div>
     </div>
     <div class="line">
       <span id="saved">{{ savedHint }}</span>
