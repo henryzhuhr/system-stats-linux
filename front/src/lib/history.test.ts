@@ -5,7 +5,7 @@ import type {
   MetricKey,
   StatsSnapshot,
 } from "../types";
-import { historyState, missingHistory } from "./history";
+import { historyQueue, historyState, missingHistory } from "./history";
 
 function emptyHistory(): Record<MetricKey, HistoryPoint[]> {
   return {
@@ -108,4 +108,24 @@ describe("progressive history state", () => {
       at - 1000,
     ]);
   });
+});
+
+it("limits history requests and coalesces newer snapshots per module", async () => {
+  const calls: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const queue = historyQueue(async (key, snapshot) => {
+    calls.push(key + snapshot.sampled_at);
+    await gate;
+  });
+  queue.enqueue(["cpu", "memory", "disk", "network"], snapshotAt("1"));
+  queue.enqueue(["cpu"], snapshotAt("2"));
+  queue.enqueue(["cpu"], snapshotAt("3"));
+  expect(calls).toEqual(["cpu1", "memory1", "disk1"]);
+  release();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(calls).toEqual(["cpu1", "memory1", "disk1", "network1", "cpu3"]);
+  queue.stop();
+  queue.enqueue(["disk"], snapshotAt("4"));
+  expect(calls).toHaveLength(5);
 });

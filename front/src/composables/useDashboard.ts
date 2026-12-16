@@ -42,7 +42,7 @@ import {
   point,
   primary,
 } from "../lib/metrics";
-import { historyState, missingHistory } from "../lib/history";
+import { historyQueue, historyState, missingHistory } from "../lib/history";
 import { clock } from "../lib/format";
 
 const refreshValues = ["0", "1", "2", "5", "10", "30", "60", "300"] as const;
@@ -178,6 +178,7 @@ export function useDashboard() {
     if (s.value.stale) setStatus("数据过期");
     else if (Object.values(s.value.modules).some((module) => module.status !== "ok"))
       setStatus("部分异常");
+    else if (failed.size) setStatus("部分历史加载失败");
     else showRefreshStatus();
   }
 
@@ -217,6 +218,19 @@ export function useDashboard() {
     if (changed) historyRevision.value++;
   }
 
+  let disposed = false;
+  let disconnected = false;
+  const failed = new Set<MetricKey>();
+  const queue = historyQueue(async (key, snapshot) => {
+    try {
+      await loadHistory(key, snapshot);
+      failed.delete(key);
+    } catch {
+      failed.add(key);
+    }
+    if (!disposed && !disconnected) dataStatus();
+  });
+
   async function refresh(): Promise<void> {
     if (busy.value) return;
     clearTimeout(timer);
@@ -224,42 +238,18 @@ export function useDashboard() {
     busy.value = true;
     try {
       const next = await getJson<StatsSnapshot>("stats");
+      if (disposed) return;
+      disconnected = false;
       s.value = next;
       dataStatus();
-      const pending: MetricKey[] = [];
-      let showProgress = false;
-      for (const key of historyKeys) {
-        const state = historyState(key, next, history);
-        if (state?.needs) {
-          pending.push(key);
-          if (state.reset) showProgress = true;
-        }
-      }
-      const pendingSet = new Set(pending);
-      let loaded = 0;
-      let failed = false;
-      for (const key of historyKeys) {
-        if (showProgress && pendingSet.has(key))
-          setStatus(`加载历史数据 ${loaded}/${pending.length}…`);
-        try {
-          await loadHistory(key, next);
-        } catch {
-          failed = true;
-        }
-        if (pendingSet.has(key)) {
-          loaded++;
-          if (showProgress)
-            setStatus(`加载历史数据 ${loaded}/${pending.length}…`);
-        }
-      }
-      if (failed) setStatus("部分历史加载失败");
-      else dataStatus();
+      queue.enqueue(historyKeys, next);
     } catch {
+      disconnected = true;
       setStatus("连接中断");
     } finally {
       busy.value = false;
       const period = Number(intervalSeconds.value) * 1000;
-      if (period) {
+      if (period && !disposed) {
         timer = setTimeout(
           () => void refresh(),
           Math.max(0, period - (performance.now() - started)),
@@ -430,6 +420,8 @@ export function useDashboard() {
     void refresh();
   });
   onBeforeUnmount(() => {
+    disposed = true;
+    queue.stop();
     window.clearInterval(clockTimer);
     clearTimeout(timer);
   });
