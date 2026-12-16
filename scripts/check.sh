@@ -20,3 +20,12 @@ if [ -n "$packages" ]; then
     GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ./...
 fi
 STATS_IMAGE=example.com/stats:check docker compose config --quiet
+STATS_WEB_IMAGE=example.com/stats-web:check docker compose -f front/compose.yaml config --quiet
+sh scripts/compose.sh config --quiet
+(
+    cd front
+    npm ci --prefer-offline --no-audit --no-fund
+    npm run typecheck
+    npm test
+    VITE_APP_VERSION=$(cat ../VERSION) npm run build
+)
