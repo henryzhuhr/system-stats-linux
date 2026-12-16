@@ -10,7 +10,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /stats ./cmd/stats
 FROM scratch
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY --from=build /stats /stats
-COPY LICENSE /LICENSE
+COPY LICENSE VERSION /
 ENV GIN_MODE=release
 USER 65534:65534
 ENTRYPOINT ["/stats"]

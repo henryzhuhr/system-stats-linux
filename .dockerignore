@@ -14,3 +14,4 @@
 **/*_test.go
 
 !LICENSE
+!VERSION

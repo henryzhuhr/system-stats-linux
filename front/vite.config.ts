@@ -6,6 +6,7 @@ export default defineConfig({
   server: {
     proxy: {
       "/api": "http://127.0.0.1:9110",
+      "/healthz": "http://127.0.0.1:9110",
     },
   },
   test: {

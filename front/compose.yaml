@@ -1,0 +1,6 @@
+services:
+  web:
+    image: ${STATS_WEB_IMAGE:?Set STATS_WEB_IMAGE to a published frontend image with a version tag}
+    restart: unless-stopped
+    # 与后端共享宿主机网络，才能访问只监听 127.0.0.1:9110 的 API。
+    network_mode: host
