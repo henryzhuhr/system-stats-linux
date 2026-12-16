@@ -63,7 +63,7 @@ const ready = computed(() => {
 });
 const reveal = useReveal(() => ready.value, 1100, () => selected.value);
 const legendKey = computed(
-  () => (s.value?.sampled_at ?? "initial") + (ready.value ? "-ready" : "-loading"),
+  () => selected.value + (ready.value ? "-ready" : "-loading"),
 );
 const legend = computed(() =>
   s.value

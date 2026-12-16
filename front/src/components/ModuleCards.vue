@@ -23,7 +23,9 @@ interface CardView {
 
 const cards = computed<CardView[]>(() => {
   const snapshot = s.value;
-  const valueKey = snapshot?.sampled_at ?? "initial";
+  // Keep the key stable across samples so the entrance animation only runs
+  // when data first arrives, not on every refresh.
+  const valueKey = snapshot ? "ready" : "initial";
   return metricKeys.map((key) => {
     const spec = specs[key];
     if (!snapshot) {
