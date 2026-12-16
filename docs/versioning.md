@@ -56,7 +56,7 @@ Co-authored-by: Codex <noreply@openai.com>
 
 ## 发布准备与校验
 
-仓库根目录的 `VERSION` 记录目标版本，不带 v 前缀。已发布版本以远端附注标签为准。准备发布时同步更新 VERSION 和变更记录。项目使用 SemVer 的正式版本和 rc 预发布版本，例如 `0.1.0-rc.1`。候选版通过验收后，用单独的发布准备分支将版本改为 `0.1.0`。
+仓库根目录的 `VERSION` 记录目标版本，不带 v 前缀。已发布版本以远端附注标签为准。准备发布时更新 VERSION、变更记录和前端版本。在 front 目录运行 `npm version "$(cat ../VERSION)" --no-git-tag-version --allow-same-version`，同步提交 package.json 与 package-lock.json。项目使用 SemVer 的正式版本和 rc 预发布版本，例如 `0.1.0-rc.1`。候选版通过验收后，用单独的发布准备分支将版本改为 `0.1.0`。
 
 - 日常开发从最新 main 分出短期分支。首版例外，main 只有空提交，首个候选版从已集成基础功能的 feat/core 切出，经 PR 合入 main。
 - 发布准备分支名为 `chore/release-v<版本>`，只做版本整理和发布验证。后续功能另开分支。旧版维护线仍使用 `release/X.Y`。
