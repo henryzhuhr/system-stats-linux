@@ -41,7 +41,9 @@ const width = ref(0);
 const height = ref(0);
 const hoverX = ref<number | null>(null);
 const tooltipLeft = ref(0);
+const fullscreen = ref(false);
 let observer: ResizeObserver | undefined;
+let previousOverflow = "";
 
 const chartContext = computed(() => {
   historyRevision.value;
@@ -101,7 +103,31 @@ onMounted(() => {
   observer.observe(el);
   updateSize();
 });
-onBeforeUnmount(() => observer?.disconnect());
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  closeFullscreen();
+});
+
+function onFullscreenKey(event: KeyboardEvent): void {
+  if (event.key === "Escape") closeFullscreen();
+}
+function openFullscreen(): void {
+  if (fullscreen.value) return;
+  previousOverflow = document.documentElement.style.overflow;
+  document.documentElement.style.overflow = "hidden";
+  fullscreen.value = true;
+  window.addEventListener("keydown", onFullscreenKey);
+}
+function closeFullscreen(): void {
+  if (!fullscreen.value) return;
+  fullscreen.value = false;
+  document.documentElement.style.overflow = previousOverflow;
+  window.removeEventListener("keydown", onFullscreenKey);
+}
+function toggleFullscreen(): void {
+  if (fullscreen.value) closeFullscreen();
+  else openFullscreen();
+}
 
 watchEffect(() => {
   const context = chartContext.value;
@@ -124,19 +150,52 @@ function onPointerLeave(): void {
 </script>
 
 <template>
-  <section class="panel trend">
+  <section
+    class="panel trend"
+    :class="{ fullscreen }"
+    :role="fullscreen ? 'dialog' : undefined"
+    :aria-modal="fullscreen ? 'true' : undefined"
+    :aria-labelledby="fullscreen ? 'title' : undefined"
+  >
     <div class="line">
       <h2 id="title">{{ specs[selected].trendTitle }}</h2>
-      <div id="ranges">
+      <div class="trendTools">
+        <div id="ranges">
+          <button
+            v-for="range in ranges"
+            :key="range.value"
+            type="button"
+            :data-min="range.value"
+            :aria-pressed="minutes === range.value"
+            @click="setMinutes(range.value)"
+          >
+            {{ range.label }}
+          </button>
+        </div>
         <button
-          v-for="range in ranges"
-          :key="range.value"
+          class="trendExpand"
           type="button"
-          :data-min="range.value"
-          :aria-pressed="minutes === range.value"
-          @click="setMinutes(range.value)"
+          :title="fullscreen ? '退出全屏（Esc）' : '全屏查看'"
+          :aria-label="fullscreen ? '退出全屏' : '全屏查看趋势图'"
+          :aria-pressed="fullscreen"
+          @click="toggleFullscreen"
         >
-          {{ range.label }}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              v-if="fullscreen"
+              d="M8 3v5H3M21 3v5h-5M3 21v-5h5M21 21v-5h-5"
+            />
+            <path v-else d="M8 3H3v5M21 8V3h-5M3 16v5h5M16 21h5v-5" />
+          </svg>
+          <span>{{ fullscreen ? "退出全屏" : "全屏" }}</span>
         </button>
       </div>
     </div>

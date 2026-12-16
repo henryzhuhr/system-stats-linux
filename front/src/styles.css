@@ -279,7 +279,7 @@ canvas {
 #legend {
   display: flex;
   gap: 17px;
-  margin: 16px 0;
+  margin: 10px 0;
   flex-wrap: wrap;
 }
 #legend span:before {
@@ -295,7 +295,7 @@ canvas {
   position: relative;
 }
 #chart {
-  height: 220px;
+  height: 160px;
   cursor: crosshair;
 }
 output {
@@ -312,13 +312,18 @@ output {
 }
 #rows {
   margin-top: 14px;
+  columns: 2;
+  column-gap: 16px;
+}
+#rows .row {
+  break-inside: avoid;
 }
 .row {
   display: grid;
   grid-template-columns: minmax(56px, auto) 1fr auto;
   gap: 12px;
   align-items: center;
-  min-height: 34px;
+  min-height: 28px;
   font-size: 13px;
   color: #c4cede;
 }
@@ -330,6 +335,15 @@ output {
   text-align: right;
   min-width: 52px;
   color: white;
+}
+.details .row {
+  grid-template-columns: minmax(44px, auto) minmax(18px, 1fr) auto;
+  gap: 8px;
+  min-height: 26px;
+  font-size: 12px;
+}
+.details .row b {
+  min-width: 36px;
 }
 i {
   display: block;
@@ -671,13 +685,13 @@ a:focus-visible {
   border-radius: 0;
 }
 #focusChart #chart {
-  height: clamp(210px, 30vh, 360px);
+  height: clamp(150px, 22vh, 240px);
 }
 #breakdown {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px;
-  padding: 0 23px 22px;
+  gap: 18px;
+  padding: 0 23px 16px;
 }
 #breakdown section {
   border-top: 1px solid var(--edge);
@@ -693,7 +707,7 @@ a:focus-visible {
   gap: 8px;
   width: 100%;
   border: none;
-  padding: 8px 4px;
+  padding: 5px 4px;
   font-size: 13px;
   text-align: left;
 }
@@ -849,5 +863,66 @@ a:focus-visible {
 @media (max-width: 600px) {
   .overview-bars {
     height: 36px;
+  }
+}
+
+.trendTools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+.trendExpand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.trendExpand:hover {
+  color: white;
+  border-color: var(--edge);
+  background: #242932;
+}
+.trendExpand svg {
+  width: 14px;
+  height: 14px;
+}
+.trend.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  padding: 20px clamp(16px, 3vw, 40px);
+  border: none;
+  border-radius: 0;
+  overflow: auto;
+  background: var(--panel);
+}
+.trend.fullscreen .trendExpand {
+  color: white;
+}
+.trend.fullscreen .plot {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 200px;
+}
+.trend.fullscreen #chart,
+#focusChart .trend.fullscreen #chart {
+  flex: 1;
+  height: auto;
+  min-height: 0;
+}
+
+@media (max-width: 520px) {
+  #rows {
+    columns: 1;
   }
 }
