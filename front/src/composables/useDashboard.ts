@@ -1,6 +1,7 @@
 import {
   computed,
   inject,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   reactive,
@@ -281,12 +282,29 @@ export function useDashboard() {
     inspecting.value = id;
     syncURL();
   }
+  async function scrollToDetail(): Promise<void> {
+    await nextTick();
+    const target = document.querySelector(
+      overviewMode.value ? "#overview" : "#pages, #inspector",
+    );
+    if (!target) return;
+    const reduceMotion = window.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    )?.matches;
+    target.scrollIntoView({
+      behavior: reduceMotion ? "auto" : "smooth",
+      block: "start",
+    });
+  }
   function selectMetric(key: MetricKey): void {
-    if (!isOverview || (!overviewMode.value && selected.value === key)) return;
-    selected.value = key;
-    overviewMode.value = false;
-    inspecting.value = "";
-    syncURL();
+    if (!isOverview) return;
+    if (overviewMode.value || selected.value !== key) {
+      selected.value = key;
+      overviewMode.value = false;
+      inspecting.value = "";
+      syncURL();
+    }
+    void scrollToDetail();
   }
   function showOverview(): void {
     if (!isOverview) return;
@@ -294,6 +312,7 @@ export function useDashboard() {
     selected.value = "cpu";
     inspecting.value = "";
     syncURL();
+    void scrollToDetail();
   }
   function setMinutes(value: TimeRange): void {
     minutes.value = value;

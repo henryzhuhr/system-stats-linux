@@ -253,6 +253,7 @@ canvas {
 }
 .grid {
   grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+  align-items: start;
   margin: 16px 0;
 }
 .panel {
@@ -310,10 +311,7 @@ output {
   white-space: pre;
 }
 #rows {
-  height: 279px;
-  overflow: auto;
   margin-top: 14px;
-  scrollbar-width: thin;
 }
 .row {
   display: grid;
@@ -390,10 +388,6 @@ footer {
   }
   .grid {
     grid-template-columns: 1fr;
-  }
-  #rows {
-    height: auto;
-    max-height: 270px;
   }
 }
 @media (max-width: 600px) {

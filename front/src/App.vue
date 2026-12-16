@@ -52,6 +52,7 @@ const {
     <InspectorPanel v-if="showInspector" />
     <div
       v-if="isOverview && overviewMode"
+      id="overview"
       class="grid"
       :style="{ '--accent': accent(selected) }"
     >
