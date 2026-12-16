@@ -16,3 +16,14 @@ case "${1:-}" in
             *) echo "发布分支或标签与 VERSION 不一致" >&2; exit 1 ;;
         esac ;;
 esac
+
+# npm ci 不会强制包版本与项目版本相同，显式校验两处锁文件字段。
+node - "$version" <<'JS'
+const manifest = require("./front/package.json");
+const lock = require("./front/package-lock.json");
+const versions = [manifest.version, lock.version, lock.packages[""].version];
+if (versions.some(value => value !== process.argv[2])) {
+  console.error("前端包版本与 VERSION 不一致");
+  process.exit(1);
+}
+JS

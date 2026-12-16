@@ -20,6 +20,9 @@ import (
 	"system-stats-linux/pkg/logger/adapter"
 )
 
+// buildVersion 由镜像构建时从 VERSION 注入。
+var buildVersion = "dev"
+
 const (
 	// exitFailure 是启动或运行失败时进程的退出码。
 	exitFailure = 1
@@ -92,7 +95,7 @@ func run(c config.Config, logger *slog.Logger) error {
 	defer func() { _ = listener.Close() }()
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(listener) }()
-	logger.Info("listening", "address", listener.Addr().String())
+	logger.Info("listening", "version", buildVersion, "address", listener.Addr().String())
 	observe, stopObserve := observeHealth(ctx, notifier)
 	defer stopObserve()
 	publish := func() {

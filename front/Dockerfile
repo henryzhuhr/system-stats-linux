@@ -5,7 +5,8 @@ WORKDIR /app
 COPY front/package.json front/package-lock.json ./
 RUN npm ci
 COPY front/ ./
-RUN npm run build
+COPY VERSION ./
+RUN VITE_APP_VERSION=$(cat VERSION) npm run build
 
 FROM nginx/nginx-unprivileged:1.31-alpine
 

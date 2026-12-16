@@ -28,6 +28,8 @@ wait_for stats/cpu/ 'id="app"'
 docker exec "$frontend" sh -c 'wget -S -O /dev/null http://127.0.0.1:8080/healthz 2>&1 | grep "502 Bad Gateway"'
 backend=$(docker run -d --network "container:$frontend" "$api" -modules=cpu,memory)
 wait_for healthz '"ready":true'
+docker logs "$backend" 2>&1 | grep -Fq "\"version\":\"$version\""
+docker exec "$frontend" sh -c 'grep -Fq "$1" /usr/share/nginx/html/assets/*.js' sh "$version"
 wait_for api/v1/stats '"memory_status":"ok"'
 wait_for 'api/v1/history?module=cpu' '"sampled_at"'
 for id in "$frontend" "$backend"; do
