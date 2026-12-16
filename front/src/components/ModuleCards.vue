@@ -7,7 +7,14 @@ import { metricKeys, specs } from "../specs";
 import type { MetricKey } from "../types";
 import MiniChart from "./MiniChart.vue";
 
-const { s, selected, accent, selectMetric } = useDashboardContext();
+const {
+  s,
+  selected,
+  accent,
+  overviewMode,
+  selectMetric,
+  showOverview,
+} = useDashboardContext();
 
 interface CardView {
   key: MetricKey;
@@ -37,7 +44,7 @@ const cards = computed<CardView[]>(() => {
         unit: "",
         sub: "等待采样",
         accent: accent(key),
-        featured: key === selected.value,
+        featured: !overviewMode.value && key === selected.value,
         valueKey,
       };
     }
@@ -92,7 +99,7 @@ const cards = computed<CardView[]>(() => {
       unit,
       sub,
       accent: accent(key),
-      featured: key === selected.value,
+      featured: !overviewMode.value && key === selected.value,
       valueKey,
     };
   });
@@ -111,10 +118,63 @@ function onCardClick(event: MouseEvent, key: MetricKey): void {
   event.preventDefault();
   selectMetric(key);
 }
+
+function onOverviewClick(event: MouseEvent): void {
+  if (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  showOverview();
+}
 </script>
 
 <template>
   <div id="cards" aria-label="选择监控指标">
+    <a
+      class="card overview-card"
+      :class="{ featured: overviewMode }"
+      :style="{ '--accent': accent('cpu') }"
+      href="/"
+      title="查看系统总览"
+      @click="onOverviewClick"
+    >
+      <span class="line">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+        总览
+      </span>
+      <strong>主机</strong>
+      <em>概览</em>
+      <span class="sub">{{
+        overviewMode ? "当前总览" : "返回系统总览"
+      }}</span>
+      <div class="overview-bars" aria-hidden="true">
+        <span
+          v-for="key in metricKeys"
+          :key="key"
+          class="overview-bar"
+          :style="{ background: accent(key) }"
+        ></span>
+      </div>
+    </a>
     <a
       v-for="card in cards"
       :key="card.key"

@@ -212,6 +212,45 @@ canvas {
   width: calc(100% + 38px);
   margin: 5px -19px 0;
 }
+.overview-bars {
+  height: 47px;
+  width: calc(100% + 26px);
+  margin: 5px -13px 0;
+  padding: 0 13px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+.overview-bar {
+  flex: 1;
+  min-height: 5px;
+  border-radius: 3px 3px 0 0;
+  opacity: 0.55;
+}
+.overview-bar:nth-child(1) {
+  height: 32%;
+}
+.overview-bar:nth-child(2) {
+  height: 55%;
+}
+.overview-bar:nth-child(3) {
+  height: 44%;
+}
+.overview-bar:nth-child(4) {
+  height: 70%;
+}
+.overview-bar:nth-child(5) {
+  height: 38%;
+}
+.overview-bar:nth-child(6) {
+  height: 60%;
+}
+.overview-bar:nth-child(7) {
+  height: 48%;
+}
+#cards .overview-card::after {
+  content: none;
+}
 .grid {
   grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
   margin: 16px 0;
@@ -672,7 +711,7 @@ a:focus-visible {
   }
 }
 #cards {
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(8, minmax(0, 1fr));
   gap: 10px;
 }
 .card {
@@ -789,4 +828,10 @@ a:focus-visible {
 
 #tools + #pages {
   margin-top: 16px;
+}
+
+@media (max-width: 600px) {
+  .overview-bars {
+    height: 36px;
+  }
 }
