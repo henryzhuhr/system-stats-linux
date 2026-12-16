@@ -1,37 +1,12 @@
 package service
 
 import (
+	"context"
 	"sync"
 	"testing"
 	"time"
 )
 
-func TestRates(t *testing.T) {
-	for _, tc := range []struct {
-		kind, line, name, key string
-		want                  float64
-	}{
-		{"cpu", "cpu 10 0 10 60 20 0 0 0 5 1", "cpu", "usage_percent", 20},
-		{"disk", "8 0 sda 8 0 10 0 6 0 4 0 0 800 0", "sda", "read_bytes_per_second", 2560},
-		{"network", "eth0: 200 0 0 0 0 0 0 0 50 0 0 0 0 0 0 0", "eth0", "rx_bytes_per_second", 100},
-	} {
-		c, err := parse(tc.kind, tc.line, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		v := c[tc.name]
-		got := metrics(tc.kind, v, make([]uint64, len(v)), 2)[tc.key]
-		if p, ok := got.(*float64); ok {
-			got = *p
-		}
-		if got != tc.want {
-			t.Fatal(tc.kind, got)
-		}
-		if delta(v, nil) != nil || delta(make([]uint64, len(v)), v) != nil {
-			t.Fatal("invalid baseline")
-		}
-	}
-}
 func TestHistory(t *testing.T) {
 	m, err := New("/", time.Second*5, time.Hour, []string{"cpu"}, nil)
 	if err != nil {
@@ -51,6 +26,7 @@ func TestHistory(t *testing.T) {
 		t.Fatal(p, err)
 	}
 }
+
 func TestIsolation(t *testing.T) {
 	m, err := New("/", 100*time.Millisecond, time.Second, []string{"memory", "cpu"}, nil)
 	if err != nil {
@@ -58,8 +34,8 @@ func TestIsolation(t *testing.T) {
 	}
 	wait := make(chan struct{})
 	defer close(wait)
-	m.workers["cpu"] = worker{func() (any, error) { <-wait; return nil, nil }, make(chan struct{}, 1)}
-	m.workers["memory"] = worker{func() (any, error) { return 1, nil }, make(chan struct{}, 1)}
+	m.workers["cpu"] = worker{func(context.Context) (any, error) { <-wait; return nil, nil }, make(chan struct{}, 1)}
+	m.workers["memory"] = worker{func(context.Context) (any, error) { return 1, nil }, make(chan struct{}, 1)}
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for range 500 {

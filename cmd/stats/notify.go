@@ -12,6 +12,9 @@ import (
 	"system-stats-linux/internal/service"
 )
 
+// notificationQueueSize 是待发送通知队列的容量，队列满时新通知会被丢弃。
+const notificationQueueSize = 16
+
 func configuredNotifier() (notification.Notifier, error) {
 	switch os.Getenv("STATS_BARK_ENABLED") {
 	case "", "false":
@@ -23,13 +26,17 @@ func configuredNotifier() (notification.Notifier, error) {
 	}
 }
 
-// observeHealth is called only by the sampling loop. Never send host identifiers.
-func observeHealth(ctx context.Context, n notification.Notifier) func(service.Snapshot) {
+// observeHealth 只在采样循环中调用，不发送主机标识。返回的 publish 提交最新快照，
+// stop 取消并等待通知发送协程退出，需在关闭日志器前调用。
+func observeHealth(ctx context.Context, n notification.Notifier) (func(service.Snapshot), func()) {
 	if n == nil {
-		return func(service.Snapshot) {}
+		return func(service.Snapshot) {}, func() {}
 	}
-	queue := make(chan notification.Event, 16)
+	ctx, cancel := context.WithCancel(ctx)
+	queue := make(chan notification.Event, notificationQueueSize)
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		for {
 			select {
 			case <-ctx.Done():
@@ -43,7 +50,7 @@ func observeHealth(ctx context.Context, n notification.Notifier) func(service.Sn
 	}()
 	previous := ""
 	first := true
-	return func(s service.Snapshot) {
+	publish := func(s service.Snapshot) {
 		var failed []string
 		for name, status := range s.Modules {
 			if status.State != "ok" {
@@ -69,4 +76,9 @@ func observeHealth(ctx context.Context, n notification.Notifier) func(service.Sn
 			slog.Warn("notification queue full")
 		}
 	}
+	stop := func() {
+		cancel()
+		<-done
+	}
+	return publish, stop
 }

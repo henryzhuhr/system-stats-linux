@@ -5,6 +5,8 @@
 !cmd/**
 !internal/
 !internal/**
+!pkg/
+!pkg/**
 **/.env*
 **/*.key
 **/*.pem

@@ -2,10 +2,11 @@ package main
 
 import (
 	"context"
-	"system-stats-linux/internal/notification"
-	"system-stats-linux/internal/service"
 	"testing"
 	"time"
+
+	"system-stats-linux/internal/notification"
+	"system-stats-linux/internal/service"
 )
 
 type sink chan string
@@ -20,7 +21,8 @@ func (s sink) Notify(ctx context.Context, e notification.Event) error {
 }
 func TestHealthChanges(t *testing.T) {
 	out := make(sink)
-	observe := observeHealth(t.Context(), out)
+	observe, stop := observeHealth(t.Context(), out)
+	defer stop()
 	for _, state := range []string{"ok", "ok", "error", "timeout", "ok"} {
 		observe(service.Snapshot{Modules: map[string]service.Status{"cpu": {State: state}}})
 	}
@@ -33,6 +35,21 @@ func TestHealthChanges(t *testing.T) {
 		case <-time.After(time.Second):
 			t.Fatal("missing message")
 		}
+	}
+}
+func TestStopCancelsPendingNotification(t *testing.T) {
+	out := make(sink)
+	observe, stop := observeHealth(t.Context(), out)
+	observe(service.Snapshot{Modules: map[string]service.Status{"cpu": {State: "ok"}}})
+	stopped := make(chan struct{})
+	go func() {
+		stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("observer did not stop")
 	}
 }
 func TestOptIn(t *testing.T) {

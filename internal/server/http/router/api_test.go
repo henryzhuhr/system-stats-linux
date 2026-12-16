@@ -1,14 +1,43 @@
-package router
+package router_test
 
 import (
+	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"system-stats-linux/internal/service"
 	"testing"
 	"time"
+
+	"system-stats-linux/internal/server/http/router"
+	"system-stats-linux/internal/service"
+	"system-stats-linux/internal/svc"
 )
+
+func newEngine(t *testing.T, reader service.Reader) http.Handler {
+	t.Helper()
+	engine, err := router.New(&svc.ServiceContext{Logger: slog.New(slog.DiscardHandler), Monitor: reader})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return engine
+}
+
+type fixedReader struct{}
+
+func (fixedReader) Latest() (service.Snapshot, bool) {
+	return service.Snapshot{
+		At:       time.Now().UTC(),
+		Interval: 1,
+		Data:     map[string]any{},
+		Modules:  map[string]service.Status{"host": {State: "ok"}},
+	}, true
+}
+
+func (fixedReader) History(string, time.Time, time.Time) ([]service.Point, error) {
+	return []service.Point{}, nil
+}
 
 func TestMonitor(t *testing.T) {
 	root := t.TempDir()
@@ -16,12 +45,13 @@ func TestMonitor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := New(m)
+	h := newEngine(t, m)
 	check := func(path string, code int, part string) {
 		t.Helper()
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		if w.Code != code || !strings.Contains(w.Body.String(), part) {
+		if w.Code != code || !strings.Contains(w.Body.String(), part) || w.Header().Get("X-Request-ID") == "" ||
+			w.Header().Get("Content-Type") != "application/json" || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatalf("%s: %d %s", path, w.Code, w.Body.String())
 		}
 	}
@@ -48,42 +78,40 @@ func TestMonitor(t *testing.T) {
 	check("/api/v1/stats", 200, `"memory":null`)
 }
 
-func TestDashboard(t *testing.T) {
-	h := New(nil)
-	for path, content := range map[string]string{"/": "text/html", "/dashboard.css": "text/css", "/dashboard.js": "javascript"} {
+func TestNoPageRoutes(t *testing.T) {
+	h := newEngine(t, nil)
+	for _, path := range []string{"/", "/stats/", "/stats/cpu", "/stats/cpu/", "/dashboard.css", "/dashboard.js"} {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Type"), content) || w.Body.Len() == 0 || !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
-			t.Errorf("invalid asset %s: %d", path, w.Code)
-		}
-	}
-	for _, path := range []string{"/api/v1/unknown", "/web/index.html", "/api.go"} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		if w.Code != 404 {
-			t.Errorf("unexpected route %s", path)
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, path, nil))
+		if w.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", path, w.Code)
 		}
 	}
 }
 
-func TestModuleRoutes(t *testing.T) {
-	h := New(nil)
-	for _, module := range []string{"", "cpu", "gpu", "memory", "disk", "sensors", "network", "battery", "bluetooth", "clock", "remote"} {
-		path := "/stats/"
-		if module != "" {
-			path += module + "/"
-		}
+func TestReadMethods(t *testing.T) {
+	h := newEngine(t, fixedReader{})
+	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path+"?minutes=5", nil))
-		if w.Code != 200 || !strings.Contains(w.Body.String(), "/dashboard.js") || strings.Contains(w.Body.String(), "<dialog") {
-			t.Errorf("invalid module page %s: %d", path, w.Code)
+		h.ServeHTTP(w, httptest.NewRequest(method, "/api/v1/stats", nil))
+		if w.Code != http.StatusOK {
+			t.Errorf("%s /api/v1/stats: %d", method, w.Code)
 		}
 	}
-	for path, want := range map[string]int{"/stats/cpu": 307, "/stats/unknown/": 404, "/stats/cpu/extra": 404, "/stats/dashboard.js": 404} {
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
-		if w.Code != want {
-			t.Errorf("%s: %d", path, w.Code)
-		}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/api/v1/stats", nil))
+	if w.Code != http.StatusMethodNotAllowed || !strings.Contains(w.Header().Get("Allow"), "GET") || !strings.Contains(w.Header().Get("Allow"), "HEAD") {
+		t.Errorf("wrong method: %d allow=%q", w.Code, w.Header().Get("Allow"))
+	}
+}
+
+func TestRequestIDPassthrough(t *testing.T) {
+	h := newEngine(t, fixedReader{})
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/stats", nil)
+	req.Header.Set("X-Request-ID", "demo-id")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, req)
+	if w.Code != http.StatusOK || w.Header().Get("X-Request-ID") != "demo-id" {
+		t.Fatalf("request ID not preserved: %d %q", w.Code, w.Header().Get("X-Request-ID"))
 	}
 }

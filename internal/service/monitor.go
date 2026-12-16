@@ -1,12 +1,22 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"os"
-	"path/filepath"
-	"strings"
 	"sync"
 	"time"
+
+	"system-stats-linux/pkg/sysinfo"
+)
+
+const (
+	// sampleTimeoutDivisor 是单次采样超时相对于采样间隔的除数。
+	sampleTimeoutDivisor = 2
+	// maxSampleTimeout 是单次采样等待所有模块的最长时间。
+	maxSampleTimeout = 2 * time.Second
+	// staleIntervalCount 是快照超过多少个采样间隔后视为过期。
+	staleIntervalCount = 2
 )
 
 type Status struct {
@@ -24,7 +34,17 @@ type Point struct {
 	Status
 	Data any `json:"data"`
 }
-type collector func() (any, error)
+
+// Reader 读取采样缓存，实现必须支持并发查询。
+type Reader interface {
+	// Latest 返回最近一次快照；尚无快照时返回 false。
+	Latest() (Snapshot, bool)
+	// History 按采样时间升序返回 module 在保留期内 [from, to) 的样本；from 或 to
+	// 为零值时忽略对应边界，未知模块或无效范围返回错误。
+	History(module string, from, to time.Time) ([]Point, error)
+}
+
+type collector func(context.Context) (any, error)
 type worker struct {
 	collect collector
 	busy    chan struct{}
@@ -38,28 +58,21 @@ type Monitor struct {
 }
 
 func New(root string, interval, retention time.Duration, modules, exclude []string) (*Monitor, error) {
-	read := func(path string) (string, error) { b, e := os.ReadFile(filepath.Join(root, path)); return string(b), e }
-	skip := map[string]bool{"lo": true}
-	for _, name := range exclude {
-		skip[name] = true
-	}
+	excluded := make([]string, 0, len(exclude)+1)
+	excluded = append(excluded, "lo")
+	excluded = append(excluded, exclude...)
+	probe := sysinfo.New(sysinfo.Options{Root: root, Exclude: excluded})
 	all := map[string]collector{
-		"sensors": func() (any, error) { return sensors(root) },
-		"memory": func() (any, error) {
-			s, e := read("proc/meminfo")
-			if e != nil {
-				return nil, e
-			}
-			return parseMemory(s)
-		},
-		"host":       func() (any, error) { return host(read) },
-		"cpu":        rates(root, "cpu", skip),
-		"network":    rates(root, "network", skip),
-		"disk":       rates(root, "disk", skip),
-		"filesystem": func() (any, error) { return filesystems(root, skip) },
-	}
-	for _, kind := range []string{"gpu", "battery", "bluetooth"} {
-		all[kind] = func() (any, error) { return devices(root, kind) }
+		"sensors":    wrapCollector(probe.Sensors),
+		"memory":     wrapCollector(probe.Memory),
+		"host":       wrapCollector(probe.Host),
+		"cpu":        wrapCollector(probe.CPU),
+		"network":    wrapCollector(probe.Network),
+		"disk":       wrapCollector(probe.Disk),
+		"filesystem": wrapCollector(probe.Filesystems),
+		"gpu":        wrapCollector(probe.GPU),
+		"battery":    wrapCollector(probe.Battery),
+		"bluetooth":  wrapCollector(probe.Bluetooth),
 	}
 	if interval <= 0 || retention < interval || retention/interval > 10000 {
 		return nil, errors.New("invalid history capacity")
@@ -77,6 +90,16 @@ func New(root string, interval, retention time.Duration, modules, exclude []stri
 	return m, nil
 }
 
+func wrapCollector[T any](fn func(context.Context) (T, error)) collector {
+	return func(ctx context.Context) (any, error) {
+		v, err := fn(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return v, nil
+	}
+}
+
 func (m *Monitor) Sample() {
 	now := time.Now()
 	s := Snapshot{At: now.UTC(), Interval: m.interval.Seconds(), Modules: map[string]Status{}, Data: map[string]any{}}
@@ -86,7 +109,9 @@ func (m *Monitor) Sample() {
 		status Status
 	}
 	results := make(chan result, len(m.workers))
-	timer := time.NewTimer(min(m.interval/2, 2*time.Second))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	timer := time.NewTimer(min(m.interval/sampleTimeoutDivisor, maxSampleTimeout))
 	defer timer.Stop()
 	for name, w := range m.workers {
 		s.Modules[name] = Status{s.At, "timeout"}
@@ -97,8 +122,8 @@ func (m *Monitor) Sample() {
 		default:
 			continue
 		}
-		go func() {
-			v, err := w.collect()
+		go func(name string, w worker) {
+			v, err := w.collect(ctx)
 			state := "ok"
 			if err != nil {
 				v = nil
@@ -111,7 +136,7 @@ func (m *Monitor) Sample() {
 			}
 			<-w.busy
 			results <- result{name, v, Status{time.Now().UTC(), state}}
-		}()
+		}(name, w)
 	}
 	for range m.workers {
 		select {
@@ -125,6 +150,7 @@ func (m *Monitor) Sample() {
 	}
 	m.record(s)
 }
+
 func (m *Monitor) record(s Snapshot) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -132,6 +158,8 @@ func (m *Monitor) record(s Snapshot) {
 	m.next = (m.next + 1) % len(m.ring)
 	m.count = min(m.count+1, len(m.ring))
 }
+
+// Latest implements [Reader.Latest].
 func (m *Monitor) Latest() (Snapshot, bool) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -139,9 +167,11 @@ func (m *Monitor) Latest() (Snapshot, bool) {
 		return Snapshot{}, false
 	}
 	s := m.ring[(m.next+len(m.ring)-1)%len(m.ring)]
-	s.Stale = time.Since(s.At) > 2*m.interval
+	s.Stale = time.Since(s.At) > staleIntervalCount*m.interval
 	return s, true
 }
+
+// History implements [Reader.History].
 func (m *Monitor) History(module string, from, to time.Time) ([]Point, error) {
 	if _, ok := m.workers[module]; !ok || (!to.IsZero() && !from.Before(to)) {
 		return nil, errors.New("invalid module or range")
@@ -159,15 +189,4 @@ func (m *Monitor) History(module string, from, to time.Time) ([]Point, error) {
 		points = append(points, Point{status, s.Data[module]})
 	}
 	return points, nil
-}
-func host(read func(string) (string, error)) (any, error) {
-	var fields []string
-	for _, path := range []string{"etc/hostname", "etc/os-release", "proc/sys/kernel/osrelease", "proc/uptime", "proc/loadavg", "proc/stat"} {
-		s, e := read(path)
-		if e != nil {
-			return nil, e
-		}
-		fields = append(fields, strings.TrimSpace(s))
-	}
-	return parseHost(fields)
 }
