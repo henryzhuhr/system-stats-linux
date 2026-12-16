@@ -36,7 +36,6 @@ import {
   caption,
   channels,
   dataFor,
-  detailRows,
   hardware,
   namesFor,
   point,
@@ -44,6 +43,7 @@ import {
 } from "../lib/metrics";
 import { historyQueue, historyState, missingHistory } from "../lib/history";
 import { clock } from "../lib/format";
+import { resolveSelectedMetric } from "../lib/routing";
 
 const refreshValues = ["0", "1", "2", "5", "10", "30", "60", "300"] as const;
 const refreshKey = "stats.refreshSeconds";
@@ -90,8 +90,9 @@ export function useDashboard() {
   const metricPage = metricKeys.includes(page as MetricKey);
   const toolPage = page !== "" && page in tools;
   const isOverview = page === "";
-  const selected = (metricPage ? page : "cpu") as MetricKey;
+  const hasInspector = metricPage || isOverview;
   const initialQuery = new URLSearchParams(window.location.search);
+  const selected = ref<MetricKey>(resolveSelectedMetric(page, initialQuery));
   const queryMinutes = Number(initialQuery.get("minutes"));
   const minutes = ref<TimeRange>(
     ([5, 15, 60] as number[]).includes(queryMinutes)
@@ -99,7 +100,7 @@ export function useDashboard() {
       : 15,
   );
   const inspecting = ref(
-    metricPage ? initialQuery.get("device") || "" : "",
+    hasInspector ? initialQuery.get("device") || "" : "",
   );
   const s = ref<StatsSnapshot | null>(null);
   const busy = ref(false);
@@ -162,7 +163,7 @@ export function useDashboard() {
   const historyKeys: MetricKey[] = isOverview
     ? metricKeys
     : metricPage
-      ? [selected]
+      ? [selected.value]
       : [];
 
   function setStatus(text: string, live = false): void {
@@ -260,6 +261,9 @@ export function useDashboard() {
 
   function syncURL(): void {
     const params = new URLSearchParams();
+    if (isOverview && selected.value !== "cpu") {
+      params.set("metric", selected.value);
+    }
     if (inspecting.value) params.set("device", inspecting.value);
     if (minutes.value !== 15) params.set("minutes", String(minutes.value));
     window.history.replaceState(
@@ -270,6 +274,12 @@ export function useDashboard() {
   }
   function chooseDevice(id: string): void {
     inspecting.value = id;
+    syncURL();
+  }
+  function selectMetric(key: MetricKey): void {
+    if (!isOverview || selected.value === key) return;
+    selected.value = key;
+    inspecting.value = "";
     syncURL();
   }
   function setMinutes(value: TimeRange): void {
@@ -289,15 +299,16 @@ export function useDashboard() {
   }
 
   watch(
-    [s, () => selected],
+    [s, selected],
     () => {
-      if (!metricPage || !s.value) return;
-      const data = dataFor(s.value, selected);
-      if (hardware(selected)) {
+      if (!hasInspector || !s.value) return;
+      const key = selected.value;
+      const data = dataFor(s.value, key);
+      if (hardware(key)) {
         if (!Object.prototype.hasOwnProperty.call(data || {}, inspecting.value)) {
-          inspecting.value = primary(selected, data);
+          inspecting.value = primary(key, data);
         }
-      } else if (!namesFor(selected, data).includes(inspecting.value)) {
+      } else if (!namesFor(key, data).includes(inspecting.value)) {
         inspecting.value = "";
       }
     },
@@ -305,38 +316,36 @@ export function useDashboard() {
   );
 
   const deviceOptions = computed(() => {
-    if (!metricPage) return [];
-    const data = dataFor(s.value, selected);
-    if (hardware(selected)) {
-      return channels(selected, data).map(([id, value]) => ({
+    if (!hasInspector) return [];
+    const key = selected.value;
+    const data = dataFor(s.value, key);
+    if (hardware(key)) {
+      return channels(key, data).map(([id, value]) => ({
         value: id,
-        label: caption(selected, id, value),
+        label: caption(key, id, value),
       }));
     }
-    const names = namesFor(selected, data);
+    const names = namesFor(key, data);
     return [
       {
         value: "",
-        label: selected === "cpu" ? "全部核心" : "全部设备",
+        label: key === "cpu" ? "全部核心" : "全部设备",
       },
       ...names.map((name) => ({ value: name, label: name })),
     ];
   });
   const showDevice = computed(() => {
-    if (!metricPage) return false;
-    const data = dataFor(s.value, selected);
-    return hardware(selected)
-      ? channels(selected, data).length > 0
-      : namesFor(selected, data).length > 0;
+    if (!hasInspector) return false;
+    const key = selected.value;
+    const data = dataFor(s.value, key);
+    return hardware(key)
+      ? channels(key, data).length > 0
+      : namesFor(key, data).length > 0;
   });
   const breakdownView = computed(() =>
-    metricPage && s.value?.sampled_at
-      ? buildBreakdown(selected, s.value, inspecting.value)
+    hasInspector && s.value?.sampled_at
+      ? buildBreakdown(selected.value, s.value, inspecting.value)
       : { sections: [] },
-  );
-  const detailsView = computed(() => detailRows(selected, s.value));
-  const countText = computed(() =>
-    selected === "cpu" ? detailsView.value.length + " 核" : "",
   );
 
   const name = computed(() => s.value?.host?.hostname || "主机概览");
@@ -403,12 +412,12 @@ export function useDashboard() {
     return items;
   });
   const navAccent = computed(() =>
-    metricPage ? accent(selected) : "var(--green)",
+    metricPage ? accent(selected.value) : "var(--green)",
   );
 
   watchEffect(() => {
     if (isOverview) document.title = "System Stats · 主机监控";
-    else if (metricPage) document.title = specs[selected].label + " · System Stats";
+    else if (metricPage) document.title = specs[selected.value].label + " · System Stats";
     else document.title = tools[page as ToolKey] + " · System Stats";
   });
 
@@ -452,13 +461,12 @@ export function useDashboard() {
     resetTheme,
     refresh,
     chooseDevice,
+    selectMetric,
     setMinutes,
     setIntervalValue,
     deviceOptions,
     showDevice,
     breakdownView,
-    detailsView,
-    countText,
     name,
     info,
     updated,

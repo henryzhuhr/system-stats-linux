@@ -1,7 +1,11 @@
 import { onBeforeUnmount, ref, watch } from "vue";
 
 // Reveal chart data from the oldest sample to the newest sample.
-export function useReveal(ready: () => boolean, duration = 1100) {
+export function useReveal(
+  ready: () => boolean,
+  duration = 1100,
+  restart: () => unknown = () => null,
+) {
   const progress = ref(0);
   let frame = 0;
 
@@ -31,8 +35,8 @@ export function useReveal(ready: () => boolean, duration = 1100) {
   }
 
   watch(
-    ready,
-    (value) => {
+    [ready, restart],
+    ([value]) => {
       if (value) start();
       else {
         cancel();

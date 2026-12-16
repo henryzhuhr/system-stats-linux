@@ -46,12 +46,12 @@ let observer: ResizeObserver | undefined;
 const chartContext = computed(() => {
   historyRevision.value;
   return deriveChart({
-    key: selected,
+    key: selected.value,
     large: true,
     width: width.value,
     height: height.value,
     snapshot: s.value,
-    history: history[selected],
+    history: history[selected.value],
     minutes: minutes.value,
     inspecting: inspecting.value,
     theme,
@@ -59,9 +59,9 @@ const chartContext = computed(() => {
 });
 const ready = computed(() => {
   historyRevision.value;
-  return history[selected].length > 0;
+  return history[selected.value].length > 0;
 });
-const reveal = useReveal(() => ready.value);
+const reveal = useReveal(() => ready.value, 1100, () => selected.value);
 const legendKey = computed(
   () => (s.value?.sampled_at ?? "initial") + (ready.value ? "-ready" : "-loading"),
 );
@@ -111,7 +111,7 @@ watchEffect(() => {
     paintChart(el, context, hover, reveal.value);
   }
 });
-watch([inspecting, minutes], () => {
+watch([selected, inspecting, minutes], () => {
   hoverX.value = null;
 });
 

@@ -7,7 +7,7 @@ import { metricKeys, specs } from "../specs";
 import type { MetricKey } from "../types";
 import MiniChart from "./MiniChart.vue";
 
-const { s, selected, accent } = useDashboardContext();
+const { s, selected, accent, selectMetric } = useDashboardContext();
 
 interface CardView {
   key: MetricKey;
@@ -35,7 +35,7 @@ const cards = computed<CardView[]>(() => {
         unit: "",
         sub: "等待采样",
         accent: accent(key),
-        featured: key === selected,
+        featured: key === selected.value,
         valueKey,
       };
     }
@@ -90,11 +90,25 @@ const cards = computed<CardView[]>(() => {
       unit,
       sub,
       accent: accent(key),
-      featured: key === selected,
+      featured: key === selected.value,
       valueKey,
     };
   });
 });
+
+function onCardClick(event: MouseEvent, key: MetricKey): void {
+  if (
+    event.button !== 0 ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.shiftKey ||
+    event.altKey
+  ) {
+    return;
+  }
+  event.preventDefault();
+  selectMetric(key);
+}
 </script>
 
 <template>
@@ -107,6 +121,7 @@ const cards = computed<CardView[]>(() => {
       :style="{ '--accent': card.accent }"
       :href="'/stats/' + card.key + '/'"
       :title="'查看' + card.label + '详情'"
+      @click="onCardClick($event, card.key)"
     >
       <span class="line">
         <svg

@@ -786,3 +786,7 @@ a:focus-visible {
     animation: none;
   }
 }
+
+#tools + #inspector {
+  margin-top: 16px;
+}
