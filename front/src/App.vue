@@ -48,7 +48,7 @@ const {
         >远程 <span id="remote">{{ remoteText }}</span></a
       >
     </nav>
-    <PagesNav v-if="page || showInspector" />
+    <PagesNav v-if="isOverview || page" />
     <InspectorPanel v-if="showInspector" />
     <div
       v-if="isOverview && overviewMode"

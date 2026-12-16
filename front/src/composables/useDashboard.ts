@@ -284,9 +284,7 @@ export function useDashboard() {
   }
   async function scrollToDetail(): Promise<void> {
     await nextTick();
-    const target = document.querySelector(
-      overviewMode.value ? "#overview" : "#pages, #inspector",
-    );
+    const target = document.querySelector("#pages, #inspector");
     if (!target) return;
     const reduceMotion = window.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
@@ -424,14 +422,16 @@ export function useDashboard() {
   });
   const remoteText = computed(() => statusText.value);
 
-  const currentNavKey = computed(() => (isOverview ? selected.value : page));
+  const currentNavKey = computed<PageKey | "">(() =>
+    isOverview ? (overviewMode.value ? "" : selected.value) : page,
+  );
   const navItems = computed(() => {
     const items = [
       {
         key: "",
-        label: "← 总览",
+        label: isOverview ? "总览" : "← 总览",
         href: "/stats/",
-        current: false,
+        current: currentNavKey.value === "",
       },
       ...metricKeys.map((key) => ({
         key,
@@ -449,7 +449,9 @@ export function useDashboard() {
     return items;
   });
   const navAccent = computed(() =>
-    showInspector.value ? accent(selected.value) : "var(--green)",
+    isOverview || showInspector.value
+      ? accent(selected.value)
+      : "var(--green)",
   );
 
   watchEffect(() => {
