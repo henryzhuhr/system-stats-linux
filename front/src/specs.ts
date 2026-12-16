@@ -141,17 +141,19 @@ export function colorKeys(mode: ThemeState["mode"]): ThemeColorKey[] {
   ];
 }
 
-export interface ThemeReference {
-  key: ThemeColorKey;
+export interface AccentPreset {
+  key: string;
   label: string;
   color: string;
 }
 
-export function defaultReferences(): ThemeReference[] {
-  const base = defaults();
-  return colorKeys("mix").map((key) => ({
-    key,
-    label: themeLabels[key],
-    color: base[key],
-  }));
-}
+export const accentPresets: AccentPreset[] = [
+  { key: "default", label: "默认（薄荷绿）", color: defaults().mono },
+  { key: "sky", label: "晴空蓝", color: specs.gpu.color },
+  { key: "violet", label: "紫罗兰", color: specs.memory.color },
+  { key: "amber", label: "琥珀橙", color: specs.disk.color },
+  { key: "coral", label: "珊瑚红", color: specs.sensors.color },
+  { key: "ocean", label: "海洋蓝", color: specs.network.color },
+  { key: "lime", label: "青柠绿", color: specs.battery.color },
+  { key: "sakura", label: "樱花粉", color: defaults().write },
+];

@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useDashboardContext } from "../composables/useDashboard";
-import { defaultReferences } from "../specs";
+import { accentPresets } from "../specs";
 import type { ThemeColorKey } from "../types";
 
 const {
@@ -12,14 +13,23 @@ const {
   resetTheme,
 } = useDashboardContext();
 
-const references = defaultReferences();
-
 function onPickerInput(key: ThemeColorKey, event: Event): void {
   setThemeColor(key, (event.target as HTMLInputElement).value);
 }
 
-function isReferenceActive(color: string): boolean {
-  return theme.mono.toLowerCase() === color.toLowerCase();
+const activePreset = computed(() => {
+  const current = theme.mono.toLowerCase();
+  return (
+    accentPresets.find((preset) => preset.color.toLowerCase() === current)?.key ??
+    "custom"
+  );
+});
+
+function onPresetChange(event: Event): void {
+  const selected = accentPresets.find(
+    (preset) => preset.key === (event.target as HTMLSelectElement).value,
+  );
+  if (selected) setThemeColor("mono", selected.color);
 }
 </script>
 
@@ -57,24 +67,19 @@ function isReferenceActive(color: string): boolean {
         />
       </label>
     </div>
-    <div v-if="theme.mode === 'mono'" id="references">
-      <span class="refTitle">默认参考</span>
-      <div class="refGrid" role="group" aria-label="默认参考色">
-        <button
-          v-for="reference in references"
-          :key="reference.key"
-          type="button"
-          class="refColor"
-          :style="{ '--swatch': reference.color }"
-          :title="reference.label + ' · ' + reference.color.toUpperCase()"
-          :aria-pressed="isReferenceActive(reference.color)"
-          @click="setThemeColor('mono', reference.color)"
+    <label v-if="theme.mode === 'mono'" class="presetField" for="monoPreset">
+      <span>预设方案</span>
+      <select id="monoPreset" :value="activePreset" @change="onPresetChange">
+        <option value="custom" disabled>自定义</option>
+        <option
+          v-for="preset in accentPresets"
+          :key="preset.key"
+          :value="preset.key"
         >
-          <span class="swatch" aria-hidden="true"></span>
-          <span>{{ reference.label }}</span>
-        </button>
-      </div>
-    </div>
+          {{ preset.label }} · {{ preset.color.toUpperCase() }}
+        </option>
+      </select>
+    </label>
     <div class="line">
       <span id="saved">{{ savedHint }}</span>
       <button

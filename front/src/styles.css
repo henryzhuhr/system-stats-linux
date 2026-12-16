@@ -540,52 +540,27 @@ footer {
   border: 1px solid #ffffff38;
   border-radius: 6px;
 }
-#references {
+.presetField {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
   margin: 0 0 14px;
   padding-bottom: 12px;
   border-bottom: 1px solid #343c46;
-}
-.refTitle {
-  display: block;
   color: var(--muted);
   font-size: 12px;
-  margin-bottom: 8px;
 }
-.refGrid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
-}
-#theme .refColor {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 2px;
-  border: 0;
+#theme #monoPreset {
+  width: 100%;
+  background: var(--bg);
+  color: inherit;
+  border: 1px solid #343c46;
   border-radius: 8px;
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.2;
-}
-#theme .refColor:hover {
-  background: #242932;
-}
-#theme .refColor[aria-pressed="true"] {
-  color: white;
-  background: #27303c;
-}
-.refColor .swatch {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--swatch);
-  border: 1px solid #ffffff38;
-}
-.refColor[aria-pressed="true"] .swatch {
-  box-shadow:
-    0 0 0 2px #1a1f28,
-    0 0 0 3px var(--swatch);
+  padding: 8px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  color-scheme: dark;
 }
 #saved {
   color: var(--muted);

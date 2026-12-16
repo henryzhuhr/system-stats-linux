@@ -1,32 +1,37 @@
 import { describe, expect, it } from "vitest";
-import {
-  colorKeys,
-  defaultReferences,
-  defaults,
-  themeLabels,
-} from "./specs";
+import { accentPresets, defaults, specs } from "./specs";
 
-describe("default color references", () => {
-  it("offers every mixed-series default as a reference", () => {
+describe("unified accent presets", () => {
+  it("starts with the default accent and reuses mixed-series defaults", () => {
     const base = defaults();
-    const references = defaultReferences();
-    expect(references.map((reference) => reference.key)).toEqual(
-      colorKeys("mix"),
-    );
-    for (const reference of references) {
-      expect(reference.color).toBe(base[reference.key]);
-      expect(reference.label).toBe(themeLabels[reference.key]);
+    expect(accentPresets[0].color).toBe(base.mono);
+    for (const key of [
+      "gpu",
+      "memory",
+      "disk",
+      "sensors",
+      "network",
+      "battery",
+      "write",
+    ] as const) {
+      expect(accentPresets.some((preset) => preset.color === base[key])).toBe(
+        true,
+      );
     }
-  });
-
-  it("includes the default unified accent and only valid colors", () => {
-    const base = defaults();
-    const references = defaultReferences();
-    expect(references.some((reference) => reference.color === base.mono)).toBe(
+    expect(accentPresets.some((preset) => preset.color === specs.gpu.color)).toBe(
       true,
     );
+  });
+
+  it("uses unique keys and colors, with valid hex values", () => {
+    expect(new Set(accentPresets.map((preset) => preset.key)).size).toBe(
+      accentPresets.length,
+    );
+    expect(new Set(accentPresets.map((preset) => preset.color)).size).toBe(
+      accentPresets.length,
+    );
     expect(
-      references.every((reference) => /^#[0-9a-f]{6}$/i.test(reference.color)),
+      accentPresets.every((preset) => /^#[0-9a-f]{6}$/i.test(preset.color)),
     ).toBe(true);
   });
 });
