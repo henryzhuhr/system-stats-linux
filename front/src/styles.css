@@ -787,6 +787,6 @@ a:focus-visible {
   }
 }
 
-#tools + #inspector {
+#tools + #pages {
   margin-top: 16px;
 }

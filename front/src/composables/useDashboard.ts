@@ -36,6 +36,7 @@ import {
   caption,
   channels,
   dataFor,
+  detailRows,
   hardware,
   namesFor,
   point,
@@ -43,7 +44,7 @@ import {
 } from "../lib/metrics";
 import { historyQueue, historyState, missingHistory } from "../lib/history";
 import { clock } from "../lib/format";
-import { resolveSelectedMetric } from "../lib/routing";
+import { resolveInitialView } from "../lib/routing";
 
 const refreshValues = ["0", "1", "2", "5", "10", "30", "60", "300"] as const;
 const refreshKey = "stats.refreshSeconds";
@@ -90,9 +91,13 @@ export function useDashboard() {
   const metricPage = metricKeys.includes(page as MetricKey);
   const toolPage = page !== "" && page in tools;
   const isOverview = page === "";
-  const hasInspector = metricPage || isOverview;
   const initialQuery = new URLSearchParams(window.location.search);
-  const selected = ref<MetricKey>(resolveSelectedMetric(page, initialQuery));
+  const initialView = resolveInitialView(page, initialQuery);
+  const selected = ref<MetricKey>(initialView.selected);
+  const overviewMode = ref(initialView.overview);
+  const showInspector = computed(
+    () => metricPage || (isOverview && !overviewMode.value),
+  );
   const queryMinutes = Number(initialQuery.get("minutes"));
   const minutes = ref<TimeRange>(
     ([5, 15, 60] as number[]).includes(queryMinutes)
@@ -100,7 +105,7 @@ export function useDashboard() {
       : 15,
   );
   const inspecting = ref(
-    hasInspector ? initialQuery.get("device") || "" : "",
+    showInspector.value ? initialQuery.get("device") || "" : "",
   );
   const s = ref<StatsSnapshot | null>(null);
   const busy = ref(false);
@@ -261,7 +266,7 @@ export function useDashboard() {
 
   function syncURL(): void {
     const params = new URLSearchParams();
-    if (isOverview && selected.value !== "cpu") {
+    if (isOverview && !overviewMode.value) {
       params.set("metric", selected.value);
     }
     if (inspecting.value) params.set("device", inspecting.value);
@@ -277,8 +282,16 @@ export function useDashboard() {
     syncURL();
   }
   function selectMetric(key: MetricKey): void {
-    if (!isOverview || selected.value === key) return;
+    if (!isOverview || (!overviewMode.value && selected.value === key)) return;
     selected.value = key;
+    overviewMode.value = false;
+    inspecting.value = "";
+    syncURL();
+  }
+  function showOverview(): void {
+    if (!isOverview) return;
+    overviewMode.value = true;
+    selected.value = "cpu";
     inspecting.value = "";
     syncURL();
   }
@@ -299,9 +312,9 @@ export function useDashboard() {
   }
 
   watch(
-    [s, selected],
+    [s, selected, showInspector],
     () => {
-      if (!hasInspector || !s.value) return;
+      if (!showInspector.value || !s.value) return;
       const key = selected.value;
       const data = dataFor(s.value, key);
       if (hardware(key)) {
@@ -316,7 +329,7 @@ export function useDashboard() {
   );
 
   const deviceOptions = computed(() => {
-    if (!hasInspector) return [];
+    if (!showInspector.value) return [];
     const key = selected.value;
     const data = dataFor(s.value, key);
     if (hardware(key)) {
@@ -335,7 +348,7 @@ export function useDashboard() {
     ];
   });
   const showDevice = computed(() => {
-    if (!hasInspector) return false;
+    if (!showInspector.value) return false;
     const key = selected.value;
     const data = dataFor(s.value, key);
     return hardware(key)
@@ -343,9 +356,13 @@ export function useDashboard() {
       : namesFor(key, data).length > 0;
   });
   const breakdownView = computed(() =>
-    hasInspector && s.value?.sampled_at
+    showInspector.value && s.value?.sampled_at
       ? buildBreakdown(selected.value, s.value, inspecting.value)
       : { sections: [] },
+  );
+  const detailsView = computed(() => detailRows(selected.value, s.value));
+  const countText = computed(() =>
+    selected.value === "cpu" ? detailsView.value.length + " 核" : "",
   );
 
   const name = computed(() => s.value?.host?.hostname || "主机概览");
@@ -388,31 +405,32 @@ export function useDashboard() {
   });
   const remoteText = computed(() => statusText.value);
 
+  const currentNavKey = computed(() => (isOverview ? selected.value : page));
   const navItems = computed(() => {
     const items = [
       {
         key: "",
         label: "← 总览",
         href: "/stats/",
-        current: page === "",
+        current: false,
       },
       ...metricKeys.map((key) => ({
         key,
         label: specs[key].label,
         href: "/stats/" + key + "/",
-        current: page === key,
+        current: currentNavKey.value === key,
       })),
       ...(Object.keys(tools) as ToolKey[]).map((key) => ({
         key,
         label: tools[key],
         href: "/stats/" + key + "/",
-        current: page === key,
+        current: currentNavKey.value === key,
       })),
     ];
     return items;
   });
   const navAccent = computed(() =>
-    metricPage ? accent(selected.value) : "var(--green)",
+    showInspector.value ? accent(selected.value) : "var(--green)",
   );
 
   watchEffect(() => {
@@ -440,6 +458,8 @@ export function useDashboard() {
     metricPage,
     toolPage,
     isOverview,
+    overviewMode,
+    showInspector,
     selected,
     historyKeys,
     minutes,
@@ -462,11 +482,14 @@ export function useDashboard() {
     refresh,
     chooseDevice,
     selectMetric,
+    showOverview,
     setMinutes,
     setIntervalValue,
     deviceOptions,
     showDevice,
     breakdownView,
+    detailsView,
+    countText,
     name,
     info,
     updated,
