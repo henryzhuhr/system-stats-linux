@@ -8,7 +8,7 @@ import (
 	"system-stats-linux/internal/svc"
 )
 
-// registerHealthRoutes 注册健康检查接口，任一已启用模块异常时返回 503。
+// registerHealthRoutes 注册健康检查接口，任一已启用核心模块异常时返回 503。
 func registerHealthRoutes(engine *gin.Engine, svcCtx *svc.ServiceContext) {
 	registerReadRoute(engine, "/healthz", func(c *gin.Context) {
 		s, ok := svcCtx.Monitor.Latest()
@@ -19,6 +19,10 @@ func registerHealthRoutes(engine *gin.Engine, svcCtx *svc.ServiceContext) {
 		out := gin.H{"stale": s.Stale}
 		for name, status := range s.Modules {
 			out[name] = status.State
+			switch name {
+			case "gpu", "sensors", "battery", "bluetooth":
+				continue
+			}
 			if status.State != "ok" {
 				code = http.StatusServiceUnavailable
 			}

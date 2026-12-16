@@ -115,3 +115,34 @@ func TestRequestIDPassthrough(t *testing.T) {
 		t.Fatalf("request ID not preserved: %d %q", w.Code, w.Header().Get("X-Request-ID"))
 	}
 }
+
+type healthReader struct {
+	fixedReader
+	snapshot service.Snapshot
+}
+
+func (r healthReader) Latest() (service.Snapshot, bool) { return r.snapshot, true }
+
+func TestHealthScope(t *testing.T) {
+	for _, tc := range []struct {
+		name, state string
+		stale       bool
+		code        int
+	}{
+		{"sensors", "denied", false, http.StatusOK},
+		{"battery", "timeout", false, http.StatusOK},
+		{"gpu", "unsupported", false, http.StatusOK},
+		{"bluetooth", "error", false, http.StatusOK},
+		{"memory", "timeout", false, http.StatusServiceUnavailable},
+		{"cpu", "ok", true, http.StatusServiceUnavailable},
+	} {
+		s, _ := fixedReader{}.Latest()
+		s.Stale = tc.stale
+		s.Modules[tc.name] = service.Status{State: tc.state}
+		w := httptest.NewRecorder()
+		newEngine(t, healthReader{snapshot: s}).ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+		if w.Code != tc.code || !strings.Contains(w.Body.String(), `"`+tc.name+`":"`+tc.state+`"`) {
+			t.Errorf("%s: %d %s", tc.name, w.Code, w.Body)
+		}
+	}
+}
